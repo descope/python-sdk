@@ -1115,6 +1115,16 @@ descope_client.mgmt.sso.configure_saml_settings_by_metadata(
     domains=["tenant-users.com"],  # Users authentication with these domains will be logged in to this tenant
 )
 
+# default_fga_relations grants FGA relations to every user who logs in through this SSO configuration when no FGA
+# group mapping applies. It works the same on SSOSAMLSettingsByMetadata, SSOOIDCSettings and XAASettings.
+# None keeps the stored relations; an empty list clears them.
+settings = SSOSAMLSettings(
+    idp_url="https://dummy.com",
+    idp_entity_id="my-idp-entity-id",
+    idp_cert="my-idp-certificate",
+    default_fga_relations=[FGAGroupMappingRelation(resource="doc-1", relation_definition="viewer", namespace="doc")],
+)
+
 # Descope signs the SAML AuthnRequest it sends to the IdP. A few IdPs reject a signed request because
 # their trusted provider entry holds no signing certificate for Descope - pass disable_sign_request
 # (available on both settings classes above) to send the request unsigned for that configuration only.

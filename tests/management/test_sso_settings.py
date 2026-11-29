@@ -1086,6 +1086,47 @@ class TestSSOSettings:
             else:
                 assert "replaceDefaultSSORoles" not in settings
 
+    @pytest.mark.parametrize(
+        "relations, expected",
+        [
+            (None, {}),
+            ([], {"defaultFgaRelations": [], "replaceDefaultFgaRelations": True}),
+            (
+                [FGAGroupMappingRelation("company:t1", "admin", "company")],
+                {
+                    "defaultFgaRelations": [
+                        {"resource": "company:t1", "relationDefinition": "admin", "namespace": "company"}
+                    ]
+                },
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("method", ["saml", "saml_metadata", "oidc", "xaa"])
+    async def test_configure_default_fga_relations(self, client_factory, method, relations, expected):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+        sso = client.mgmt.sso
+        calls = {
+            "saml": lambda: sso.configure_saml_settings(
+                "tenant-id",
+                SSOSAMLSettings("http://dummy.com", "ent1234", "cert", default_fga_relations=relations),
+            ),
+            "saml_metadata": lambda: sso.configure_saml_settings_by_metadata(
+                "tenant-id",
+                SSOSAMLSettingsByMetadata("http://dummy.com/metadata", default_fga_relations=relations),
+            ),
+            "oidc": lambda: sso.configure_oidc_settings(
+                "tenant-id", SSOOIDCSettings("name", "client-id", default_fga_relations=relations)
+            ),
+            "xaa": lambda: sso.configure_xaa_settings("tenant-id", XAASettings(default_fga_relations=relations)),
+        }
+
+        with client.mock_mgmt_post(make_response()) as mock_post:
+            await client.invoke(calls[method]())
+            body = mock_post.call_args.kwargs["json"]
+            target = body if method == "xaa" else body["settings"]
+            sent = {k: target[k] for k in ("defaultFgaRelations", "replaceDefaultFgaRelations") if k in target}
+            assert sent == expected
+
     # None keeps the stored audiences, so neither field is sent. A list replaces them: the server keeps the stored
     # values when acceptedAudiences is empty, so replaceAcceptedAudiences goes with it, and an empty list clears them.
     @pytest.mark.parametrize(
