@@ -122,6 +122,9 @@ class XAASettings:
         group_priority_enabled: Optional[bool] = None,
         allow_override_roles: Optional[bool] = None,
         provider_id: Optional[str] = None,  # selected IdP provider template id (mirrors SSO SAML providerID)
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.enabled = enabled
         self.settings = settings
@@ -132,6 +135,7 @@ class XAASettings:
         self.group_priority_enabled = group_priority_enabled
         self.allow_override_roles = allow_override_roles
         self.provider_id = provider_id
+        self.default_fga_relations = default_fga_relations
 
 
 class OIDCAttributeMapping:
@@ -194,6 +198,9 @@ class SSOOIDCSettings:
         # None keeps the stored value, False turns it off. Not allowed with the implicit grant type.
         # Appended last to preserve positional compatibility for existing callers.
         use_pkce: Optional[bool] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.name = name
         self.client_id = client_id
@@ -213,6 +220,7 @@ class SSOOIDCSettings:
         self.groups_priority = groups_priority
         self.fga_mappings = fga_mappings
         self.use_pkce = use_pkce
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettings:
@@ -251,6 +259,9 @@ class SSOSAMLSettings:
         # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
         # an empty string clears it (it is then taken from the IdP metadata).
         idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_url = idp_url
         self.idp_entity_id = idp_entity_id
@@ -269,6 +280,7 @@ class SSOSAMLSettings:
         self.accepted_audiences = accepted_audiences
         self.single_logout_enabled = single_logout_enabled
         self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettingsByMetadata:
@@ -306,6 +318,9 @@ class SSOSAMLSettingsByMetadata:
         # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
         # an empty string clears it (it is then taken from the IdP metadata).
         idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_metadata_url = idp_metadata_url
         self.idp_entity_id = idp_entity_id
@@ -322,6 +337,7 @@ class SSOSAMLSettingsByMetadata:
         self.accepted_audiences = accepted_audiences
         self.single_logout_enabled = single_logout_enabled
         self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSettings(SSOSettingsBase, HTTPBase):

@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from descope.management.sso_settings import (
         AttributeMapping,
         FGAGroupMapping,
+        FGAGroupMappingRelation,
         RoleMapping,
         SSOOIDCSettings,
         SSOSAMLSettings,
@@ -111,18 +112,30 @@ class SSOSettingsBase:
             return None
         result: dict = {}
         for group_name, mapping in fga_mappings.items():
-            relations = []
-            if mapping is not None and mapping.relations:
-                for relation in mapping.relations:
-                    relations.append(
-                        {
-                            "resource": relation.resource,
-                            "relationDefinition": relation.relation_definition,
-                            "namespace": relation.namespace,
-                        }
-                    )
+            relations = SSOSettingsBase._fga_relations_to_list(mapping.relations if mapping is not None else None)
             result[group_name] = {"relations": relations}
         return result
+
+    @staticmethod
+    def _fga_relations_to_list(relations: Optional[List[FGAGroupMappingRelation]]) -> List[dict]:
+        return [
+            {
+                "resource": relation.resource,
+                "relationDefinition": relation.relation_definition,
+                "namespace": relation.namespace,
+            }
+            for relation in relations or []
+        ]
+
+    @staticmethod
+    def _set_default_fga_relations(target: dict, relations: Optional[List[FGAGroupMappingRelation]]) -> None:
+        # Same as defaultSSORoles: the server keeps the stored relations when the list is empty, so an explicit
+        # empty list also sends replaceDefaultFgaRelations to clear them. None sends neither field and keeps them.
+        if relations is None:
+            return
+        target["defaultFgaRelations"] = SSOSettingsBase._fga_relations_to_list(relations)
+        if len(relations) == 0:
+            target["replaceDefaultFgaRelations"] = True
 
     @staticmethod
     def _set_replace_default_sso_roles(target: dict, default_sso_roles: Optional[List[str]]) -> None:
@@ -197,6 +210,7 @@ class SSOSettingsBase:
         # Optional on the server: an omitted usePkce keeps the stored value, so send it only when set.
         if settings.use_pkce is not None:
             body["settings"]["usePkce"] = settings.use_pkce
+        SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
         return body
 
     @staticmethod
@@ -270,6 +284,7 @@ class SSOSettingsBase:
             body["ssoId"] = sso_id
         if settings.provider_id:
             body["providerID"] = settings.provider_id
+        SSOSettingsBase._set_default_fga_relations(body, settings.default_fga_relations)
         return body
 
     @staticmethod
@@ -309,6 +324,7 @@ class SSOSettingsBase:
         SSOSettingsBase._set_replace_default_sso_roles(body["settings"], settings.default_sso_roles)
         SSOSettingsBase._set_accepted_audiences(body["settings"], settings.accepted_audiences)
         SSOSettingsBase._set_single_logout(body["settings"], settings)
+        SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
         return body
 
     @staticmethod
@@ -346,4 +362,5 @@ class SSOSettingsBase:
         SSOSettingsBase._set_replace_default_sso_roles(body["settings"], settings.default_sso_roles)
         SSOSettingsBase._set_accepted_audiences(body["settings"], settings.accepted_audiences)
         SSOSettingsBase._set_single_logout(body["settings"], settings)
+        SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
         return body
