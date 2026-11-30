@@ -1067,6 +1067,7 @@ from descope import (
     AttributeMapping,
     RoleMapping,
     SSOSAMLSettingsByMetadata,
+    FGAGroupMappingRelation,
 )
 
 # You can Configure SSO SAML settings for a tenant manually.
