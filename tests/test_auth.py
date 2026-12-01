@@ -799,9 +799,10 @@ class TestAuth(common.DescopeTest):
         self.assertEqual(auth.validate_session("t")["userId"], "u123")
         claims = {"token_type": "access_token"}
         self.assertEqual(auth.validate_session("t")["userId"], "u123")
-        claims = {"token_type": "id_token"}
-        self.assertEqual(auth.validate_session("t")["userId"], "u123")
 
+        claims = {"token_type": "id_token"}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
         claims = {"drn": "DSR"}
         with self.assertRaises(AuthException):
             auth.validate_session("t")

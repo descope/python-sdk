@@ -427,9 +427,10 @@ class TestAuthAsyncSessionFlows:
             assert (await auth.validate_session("t"))["userId"] == "u123"
             claims = {"token_type": "access_token"}
             assert (await auth.validate_session("t"))["userId"] == "u123"
-            claims = {"token_type": "id_token"}
-            assert (await auth.validate_session("t"))["userId"] == "u123"
 
+            claims = {"token_type": "id_token"}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
             claims = {"drn": "DSR"}
             with pytest.raises(AuthException):
                 await auth.validate_session("t")

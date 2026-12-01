@@ -381,7 +381,7 @@ class AuthBase:
     @staticmethod
     def _ensure_session_token(claims: dict) -> None:
         """Fail closed unless the claims belong to a session token (refresh and device tokens are rejected)."""
-        if claims.get("drn") == "DS" or claims.get("token_type") in ("access_token", "id_token"):
+        if claims.get("drn") == "DS" or claims.get("token_type") == "access_token":
             return
         raise AuthException(401, ERROR_TYPE_INVALID_TOKEN, "Token is not a session token")
 
