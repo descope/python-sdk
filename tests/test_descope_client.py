@@ -338,7 +338,7 @@ class TestDescopeClient:
         # Client with P2Cu key preloaded
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT)
         dummy_refresh_token = "refresh"
-        valid_jwt_token = VALID_REFRESH_TOKEN  # far-future DSR token, P2Cu kid
+        valid_jwt_token = VALID_SESSION_TOKEN  # far-future DS token, P2Cu kid
 
         # Valid token validates locally — no network needed
         await client.invoke(client.validate_session(valid_jwt_token))

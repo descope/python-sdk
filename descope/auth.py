@@ -125,6 +125,7 @@ class Auth(AuthBase):
             )
 
         res = self._validate_token(session_token, audience)
+        self._ensure_session_token(res)
         res[SESSION_TOKEN_NAME] = copy.deepcopy(
             res
         )  # Duplicate for saving backward compatibility but keep the same structure as the refresh operation response
