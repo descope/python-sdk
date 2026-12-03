@@ -22,7 +22,7 @@ import pytest
 
 from descope.auth_async import AuthAsync
 from descope.common import EndpointsV1, EndpointsV2
-from descope.exceptions import AuthException
+from descope.exceptions import ERROR_TYPE_INVALID_TOKEN, AuthException
 from descope.http_client_async import HTTPClientAsync
 from tests.testutils import PUBLIC_KEY_DICT, VALID_REFRESH_TOKEN, VALID_SESSION_TOKEN
 
@@ -400,6 +400,49 @@ class TestAuthAsyncSessionFlows:
         try:
             result = await auth.validate_session(VALID_SESSION_TOKEN)
             assert result["projectId"] == PROJECT_ID
+        finally:
+            await http.aclose()
+
+    @pytest.mark.asyncio
+    async def test_validate_session_accepts_only_session_tokens(self):
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, public_key=PUBLIC_KEY_DICT, http_client=http)
+        try:
+            # Real signed tokens: DS passes, DSR (refresh) is rejected
+            assert (await auth.validate_session(VALID_SESSION_TOKEN))["drn"] == "DS"
+            with pytest.raises(AuthException) as exc_info:
+                await auth.validate_session(VALID_REFRESH_TOKEN)
+            assert exc_info.value.status_code == 401
+            assert exc_info.value.error_type == ERROR_TYPE_INVALID_TOKEN
+            assert exc_info.value.error_message == "Token is not a session token"
+
+            claims = {}
+
+            async def fake_validate(token, audience=None):
+                return dict(claims, sub="u123")
+
+            auth._validate_token_async = fake_validate
+
+            claims = {"drn": "DS"}
+            assert (await auth.validate_session("t"))["userId"] == "u123"
+            claims = {"token_type": "access_token"}
+            assert (await auth.validate_session("t"))["userId"] == "u123"
+
+            claims = {"token_type": "id_token"}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
+            claims = {"drn": "DSR"}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
+            claims = {"dtd": "device"}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
+            claims = {"dfp": "device-hash"}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
+            claims = {}
+            with pytest.raises(AuthException):
+                await auth.validate_session("t")
         finally:
             await http.aclose()
 

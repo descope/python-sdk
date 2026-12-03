@@ -379,6 +379,13 @@ class AuthBase:
         return ""
 
     @staticmethod
+    def _ensure_session_token(claims: dict) -> None:
+        """Fail closed unless the claims belong to a session token (refresh and device tokens are rejected)."""
+        if claims.get("drn") == "DS" or claims.get("token_type") == "access_token":
+            return
+        raise AuthException(401, ERROR_TYPE_INVALID_TOKEN, "Token is not a session token")
+
+    @staticmethod
     def _kid_alg_from_token(token: str) -> tuple[str, str]:
         """Return ``(kid, alg)`` from the unverified JWT header; raises on missing/invalid fields."""
         if not token:
