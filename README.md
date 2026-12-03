@@ -25,7 +25,7 @@
 | descope/management/\_lists\_base.py                     |       43 |        1 |     98% |        20 |
 | descope/management/\_outbound\_application\_base.py     |       60 |        4 |     93% |96, 100, 102, 104 |
 | descope/management/\_sso\_settings\_base.py             |      124 |        1 |     99% |         7 |
-| descope/management/\_third\_party\_application\_base.py |       26 |        4 |     85% |33, 35, 37, 39 |
+| descope/management/\_third\_party\_application\_base.py |       28 |        4 |     86% |34, 36, 38, 40 |
 | descope/management/\_user\_base.py                      |      200 |       12 |     94% |38, 126-131, 197, 257, 307, 309, 311 |
 | descope/management/audit.py                             |       49 |       11 |     78% |75, 77, 79, 81, 83, 85, 87, 89, 91, 93, 95 |
 | descope/management/audit\_async.py                      |       49 |       11 |     78% |77, 79, 81, 83, 85, 87, 89, 91, 93, 95, 97 |
@@ -38,7 +38,7 @@
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
 | descope/management/user.py                              |      329 |        4 |     99% |831, 1207, 1209, 1211 |
 | descope/management/user\_async.py                       |      330 |        4 |     99% |836, 1212, 1214, 1216 |
-|                                               **TOTAL** | **6961** |  **108** | **98%** |           |
+|                                               **TOTAL** | **6967** |  **108** | **98%** |           |
 
 78 files skipped due to complete coverage.
 
