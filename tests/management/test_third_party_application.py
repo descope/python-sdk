@@ -211,6 +211,75 @@ class TestThirdPartyApplication:
                 follow_redirects=False,
             )
 
+    @pytest.mark.parametrize(
+        "token_hook_kwargs, token_hook_body",
+        [
+            ({}, {}),
+            (
+                {
+                    "token_hook_settings": {
+                        "flowId": "token-hook-flow",
+                        "grants": ["client_credentials", "refresh_token"],
+                        "timeoutMs": 3000,
+                        "failOpen": True,
+                    }
+                },
+                {
+                    "tokenHookSettings": {
+                        "flowId": "token-hook-flow",
+                        "grants": ["client_credentials", "refresh_token"],
+                        "timeoutMs": 3000,
+                        "failOpen": True,
+                    }
+                },
+            ),
+            ({"token_hook_settings": {"flowId": ""}}, {"tokenHookSettings": {"flowId": ""}}),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "method, path, args, base_body",
+        [
+            (
+                "create",
+                MgmtV1.thirdparty_application_create_path,
+                {"name": "test-app", "login_page_url": "http://dummy.com"},
+                {"name": "test-app", "loginPageUrl": "http://dummy.com"},
+            ),
+            (
+                "update",
+                MgmtV1.thirdparty_application_update_path,
+                {"id": "app1", "name": "test-app", "login_page_url": "http://dummy.com"},
+                {"id": "app1", "name": "test-app", "loginPageUrl": "http://dummy.com"},
+            ),
+            (
+                "patch",
+                MgmtV1.thirdparty_application_patch_path,
+                {"id": "app1"},
+                {"id": "app1"},
+            ),
+        ],
+    )
+    async def test_token_hook_settings(
+        self, client_factory, method, path, args, base_body, token_hook_kwargs, token_hook_body
+    ):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            await client.invoke(getattr(client.mgmt.third_party_application, method)(**args, **token_hook_kwargs))
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={**base_body, **token_hook_body},
+                follow_redirects=False,
+            )
+
     async def test_delete(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
 
