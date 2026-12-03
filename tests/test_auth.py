@@ -27,7 +27,8 @@ from descope.common import (
     SESSION_TOKEN_NAME,
     EndpointsV1,
 )
-from tests.testutils import SSLMatcher
+from descope.exceptions import ERROR_TYPE_INVALID_TOKEN
+from tests.testutils import PUBLIC_KEY_DICT, VALID_REFRESH_TOKEN, VALID_SESSION_TOKEN, SSLMatcher
 
 from . import common
 
@@ -766,6 +767,7 @@ class TestAuth(common.DescopeTest):
         auth._validate_token = lambda token, audience=None: {
             "iss": "P123",
             "sub": "u123",
+            "drn": "DS",
             "permissions": ["p1"],
             "roles": ["r1"],
             "tenants": {"t1": {}},
@@ -775,6 +777,44 @@ class TestAuth(common.DescopeTest):
         self.assertEqual(res["userId"], "u123")
         self.assertEqual(res["permissions"], ["p1"])
         self.assertIn(SESSION_TOKEN_NAME, res)
+
+    def test_validate_session_accepts_only_session_tokens(self):
+        auth = Auth(
+            PUBLIC_KEY_DICT["kid"],
+            PUBLIC_KEY_DICT,
+            http_client=self.make_http_client(),
+        )
+        # Real signed tokens: DS passes, DSR (refresh) is rejected
+        self.assertEqual(auth.validate_session(VALID_SESSION_TOKEN)["drn"], "DS")
+        with self.assertRaises(AuthException) as cm:
+            auth.validate_session(VALID_REFRESH_TOKEN)
+        self.assertEqual(cm.exception.status_code, 401)
+        self.assertEqual(cm.exception.error_type, ERROR_TYPE_INVALID_TOKEN)
+        self.assertEqual(cm.exception.error_message, "Token is not a session token")
+
+        claims = {}
+        auth._validate_token = lambda token, audience=None: dict(claims, sub="u123")
+
+        claims = {"drn": "DS"}
+        self.assertEqual(auth.validate_session("t")["userId"], "u123")
+        claims = {"token_type": "access_token"}
+        self.assertEqual(auth.validate_session("t")["userId"], "u123")
+
+        claims = {"token_type": "id_token"}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
+        claims = {"drn": "DSR"}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
+        claims = {"dtd": "device"}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
+        claims = {"dfp": "device-hash"}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
+        claims = {}
+        with self.assertRaises(AuthException):
+            auth.validate_session("t")
 
     def test_select_tenant_success(self):
         auth = Auth(
@@ -1195,8 +1235,8 @@ class TestAuth(common.DescopeTest):
                 "kid": self.public_key_dict["kid"],
             }
             mock_decode.side_effect = [
-                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999},
-                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999},
+                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999, "drn": "DS"},
+                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999, "drn": "DS"},
             ]
 
             with patch.object(
@@ -1233,11 +1273,13 @@ class TestAuth(common.DescopeTest):
                     "aud": [self.dummy_project_id, "other-audience"],
                     "sub": "user123",
                     "exp": 9999999999,
+                    "drn": "DS",
                 },
                 {
                     "aud": [self.dummy_project_id, "other-audience"],
                     "sub": "user123",
                     "exp": 9999999999,
+                    "drn": "DS",
                 },
             ]
 
@@ -1267,8 +1309,8 @@ class TestAuth(common.DescopeTest):
                 "kid": self.public_key_dict["kid"],
             }
             mock_decode.side_effect = [
-                {"aud": "different-project-id", "sub": "user123", "exp": 9999999999},
-                {"aud": "different-project-id", "sub": "user123", "exp": 9999999999},
+                {"aud": "different-project-id", "sub": "user123", "exp": 9999999999, "drn": "DS"},
+                {"aud": "different-project-id", "sub": "user123", "exp": 9999999999, "drn": "DS"},
             ]
 
             with patch.object(
@@ -1301,6 +1343,7 @@ class TestAuth(common.DescopeTest):
                 "aud": explicit_audience,
                 "sub": "user123",
                 "exp": 9999999999,
+                "drn": "DS",
             }
 
             with patch.object(
@@ -1329,8 +1372,8 @@ class TestAuth(common.DescopeTest):
                 "kid": self.public_key_dict["kid"],
             }
             mock_decode.side_effect = [
-                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999},
-                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999},
+                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999, "drn": "DS"},
+                {"aud": self.dummy_project_id, "sub": "user123", "exp": 9999999999, "drn": "DS"},
             ]
 
             with patch.object(
