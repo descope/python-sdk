@@ -22,6 +22,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
         client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ) -> dict:
         """
         Create a new third party application with the given parameters.
@@ -43,6 +44,12 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         default_audience (str): Optional default aud of issued tokens: "projectId", "clientId", or "" (both).
         client_type (str): Optional OAuth client type, "confidential" or "public". If omitted, the account's
             default client type is used; the created app's client type shows which one it got.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings: a management flow that runs before
+            an access token is issued for the app, and can add claims, remove claims, or reject the request.
+            Dict with keys 'flowId' (str, management flow ID, empty string removes the hook), 'grants'
+            (List[str], grants that run the flow: "client_credentials", "token_exchange", "jwt_bearer",
+            "refresh_token"; required when 'flowId' is set), 'timeoutMs' (int, 0 means the default 2000, max 5000)
+            and 'failOpen' (bool, issue the token without the hook's changes if the flow fails or times out).
 
         Return value (dict):
         Return dict in the format
@@ -65,6 +72,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
             force_pkce=force_pkce,
             default_audience=default_audience,
             client_type=client_type,
+            token_hook_settings=token_hook_settings,
         )
         response = await self._http.post(MgmtV1.thirdparty_application_create_path, body=body)
         return response.json()
@@ -84,6 +92,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
         client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ):
         """
         Update an existing third party application with the given parameters.
@@ -105,6 +114,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         default_audience (str): Optional default aud of issued tokens.
         client_type (str): Optional OAuth client type, "confidential" or "public". Update overrides all fields,
             so pass the app's current client type.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings, see create.
 
         Raise:
         AuthException: raised if update operation fails
@@ -123,6 +133,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
             force_pkce=force_pkce,
             default_audience=default_audience,
             client_type=client_type,
+            token_hook_settings=token_hook_settings,
         )
         await self._http.post(MgmtV1.thirdparty_application_update_path, body=body)
 
@@ -141,6 +152,7 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
         client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ):
         """
         Patch an existing third party application with the given parameters.
@@ -160,6 +172,8 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
         force_pkce (bool): Optional flag to require PKCE on the authorization-code flow.
         default_audience (str): Optional default aud of issued tokens.
         client_type (str): Optional OAuth client type, "confidential" or "public". Left unchanged when omitted.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings, see create. Left unchanged when
+            omitted, an empty 'flowId' removes the hook.
 
         Raise:
         AuthException: raised if patch operation fails
@@ -189,6 +203,8 @@ class ThirdPartyApplicationAsync(AsyncHTTPBase):
             body["defaultAudience"] = default_audience
         if client_type is not None:
             body["clientType"] = client_type
+        if token_hook_settings is not None:
+            body["tokenHookSettings"] = token_hook_settings
         await self._http.post(MgmtV1.thirdparty_application_patch_path, body=body)
 
     async def delete(self, id: str):
