@@ -600,10 +600,12 @@ class TestUser:
                     "familyName": "family",
                     "verifiedEmail": True,
                     "verifiedPhone": False,
-                    "userTenants": [
-                        {"tenantId": "tenant1", "roleNames": []},
-                        {"tenantId": "tenant2", "roleNames": ["role1", "role2"]},
-                    ],
+                    "userTenantsList": {
+                        "items": [
+                            {"tenantId": "tenant1", "roleNames": []},
+                            {"tenantId": "tenant2", "roleNames": ["role1", "role2"]},
+                        ]
+                    },
                 },
                 follow_redirects=False,
             )
@@ -3236,7 +3238,7 @@ class TestUser:
             await client.invoke(client.mgmt.user.patch("name@example.com", family_associations=families))
             assert sent(mock_patch, MgmtV1.user_patch_path) == {
                 "loginId": "name@example.com",
-                "familyAssociations": expected,
+                "familyAssociationsList": {"items": expected},
             }
 
         # Batch create and batch patch carry the associations per user
@@ -3254,7 +3256,45 @@ class TestUser:
             await client.invoke(client.mgmt.user.patch_batch(users))
             assert sent(mock_patch, MgmtV1.user_patch_batch_path) == {
                 "users": [
-                    {"loginId": "a@example.com", "familyAssociations": expected},
+                    {"loginId": "a@example.com", "familyAssociationsList": {"items": expected}},
+                    {"loginId": "b@example.com"},
+                ]
+            }
+
+    async def test_patch_typed_lists(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        def sent(mock_http, path):
+            assert mock_http.call_args.args[0] == f"{DEFAULT_BASE_URL}{path}"
+            return mock_http.call_args.kwargs["json"]
+
+        # Unset sends neither the typed nor the legacy key
+        with client.mock_mgmt_patch(make_response({"user": {"id": "u1"}})) as mock_patch:
+            await client.invoke(client.mgmt.user.patch("id", display_name="n"))
+            assert sent(mock_patch, MgmtV1.user_patch_path) == {"loginId": "id", "displayName": "n"}
+
+        # Empty lists clear through the typed keys
+        with client.mock_mgmt_patch(make_response({"user": {"id": "u1"}})) as mock_patch:
+            await client.invoke(client.mgmt.user.patch("id", user_tenants=[], family_associations=[]))
+            assert sent(mock_patch, MgmtV1.user_patch_path) == {
+                "loginId": "id",
+                "userTenantsList": {"items": []},
+                "familyAssociationsList": {"items": []},
+            }
+
+        users = [
+            UserObj("a@example.com", user_tenants=[AssociatedTenant("t1", ["r1"])], family_associations=[]),
+            UserObj("b@example.com"),
+        ]
+        with client.mock_mgmt_patch(make_response({"patchedUsers": []})) as mock_patch:
+            await client.invoke(client.mgmt.user.patch_batch(users))
+            assert sent(mock_patch, MgmtV1.user_patch_batch_path) == {
+                "users": [
+                    {
+                        "loginId": "a@example.com",
+                        "userTenantsList": {"items": [{"tenantId": "t1", "roleNames": ["r1"]}]},
+                        "familyAssociationsList": {"items": []},
+                    },
                     {"loginId": "b@example.com"},
                 ]
             }
