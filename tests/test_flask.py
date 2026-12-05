@@ -12,6 +12,7 @@ from descope import (
     AuthException,
     DeliveryMethod,
     DescopeClient,
+    RateLimitException,
 )
 from descope.flask import (
     descope_full_login,
@@ -265,6 +266,17 @@ class TestFlaskIntegration(DescopeTest):
         self.assertEqual(response.status_code, 200)
         mock_refresh.assert_called_once_with("mock-refresh")
         self.assertFalse(any(session_jwt in c for c in response.headers.getlist("Set-Cookie")))
+
+    def test_validate_auth_decorator_rate_limited_refresh(self):
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        with patch.object(self.descope_client, "refresh_session", side_effect=RateLimitException(429, "rate limit")):
+            self._set_cookies(session=False)
+            response = self.client.get("/protected")
+        self.assertEqual(response.status_code, 429)
 
     def test_validate_auth_decorator_with_permissions(self):
         """Test auth validation decorator with permission requirements"""

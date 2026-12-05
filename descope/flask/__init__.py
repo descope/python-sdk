@@ -14,6 +14,7 @@ from .. import (
     SESSION_TOKEN_NAME,
     AuthException,
     DeliveryMethod,
+    RateLimitException,
 )
 from ..descope_client import DescopeClient
 from ..exceptions import ERROR_TYPE_INVALID_ARGUMENT
@@ -135,6 +136,8 @@ def descope_validate_auth(
 
             except AuthException:
                 return Response("Access denied", 401)
+            except RateLimitException:
+                return Response("Too many requests", 429)
 
             if _permissions:
                 if tenant:
