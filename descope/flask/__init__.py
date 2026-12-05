@@ -14,15 +14,29 @@ from .. import (
     SESSION_TOKEN_NAME,
     AuthException,
     DeliveryMethod,
+    RateLimitException,
 )
 from ..descope_client import DescopeClient
 from ..exceptions import ERROR_TYPE_INVALID_ARGUMENT
+from ..jwt_common import is_mldsa_token
 
 
 def set_cookie_on_response(response: Response, token: dict, cookie_data: dict):
     cookie_domain = cookie_data.get("domain", "")
     if cookie_domain == "":
         cookie_domain = None
+
+    if token.get("drn") == SESSION_COOKIE_NAME and is_mldsa_token(token.get("jwt", "")):
+        # ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of
+        # common proxies. The token stays in the response body (g.claims), and a stale session cookie is cleared.
+        return response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path=cookie_data.get("path", "/"),
+            domain=cookie_domain,
+            secure=True,
+            httponly=True,
+            samesite="Strict",
+        )
 
     current_time = datetime.datetime.now()
     expire_time = current_time + datetime.timedelta(days=30)
@@ -108,13 +122,20 @@ def descope_validate_auth(
             _roles = [] if roles is None else roles
 
             cookies = request.cookies.copy()
+            # ML-DSA session tokens are never cookies, so the session token may arrive as a bearer token instead
             session_token = cookies.get(SESSION_COOKIE_NAME, None)
+            auth_scheme, _, bearer = request.headers.get("Authorization", "").partition(" ")
+            if not session_token and auth_scheme.lower() == "bearer":
+                session_token = bearer.strip() or None
             refresh_token = cookies.get(REFRESH_SESSION_COOKIE_NAME, None)
             try:
+                # Without a session token (an ML-DSA one is never a cookie) this refreshes with the refresh token
                 jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
 
             except AuthException:
                 return Response("Access denied", 401)
+            except RateLimitException:
+                return Response("Too many requests", 429)
 
             if _permissions:
                 if tenant:
@@ -144,6 +165,10 @@ def descope_validate_auth(
                     jwt_response[SESSION_TOKEN_NAME],
                     jwt_response[COOKIE_DATA_NAME],
                 )
+                # With refresh token rotation the refresh returns a new refresh token; the old one stops working
+                refreshed = jwt_response.get(REFRESH_SESSION_TOKEN_NAME, {})
+                if refreshed.get("jwt") and refreshed["jwt"] != refresh_token:
+                    set_cookie_on_response(response, refreshed, jwt_response[COOKIE_DATA_NAME])
             return response
 
         return decorated

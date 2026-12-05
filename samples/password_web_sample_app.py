@@ -71,7 +71,10 @@ def signin():
 @APP.route("/api/private", methods=["POST"])
 def private():
     cookies = request.cookies.copy()
-    session_token = cookies.get(SESSION_COOKIE_NAME, None)
+    # ML-DSA session tokens are never cookies: the client sends them as "Authorization: Bearer <token>"
+    session_token = cookies.get(SESSION_COOKIE_NAME, None) or request.headers.get("Authorization", "").removeprefix(
+        "Bearer "
+    )
     refresh_token = cookies.get(REFRESH_SESSION_COOKIE_NAME, None)
     try:
         jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)

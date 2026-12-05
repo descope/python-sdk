@@ -118,6 +118,31 @@ jobs:
           path: coverage.${{ matrix.os }}.${{ matrix.py }}
           if-no-files-found: error
 
+  build-old-cryptography:
+    # cryptography < 47 has no ML-DSA: classical verification keeps working, ML-DSA keys are skipped, no protocol header
+    name: test with cryptography < 47
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --all-extras --locked
+      - name: Fetch production regions
+        shell: bash
+        run: |
+          regions=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors \
+            https://imgs.descope.com/regions/regions.json | jq --compact-output \
+            '.prod | if type == "array" and length > 0 and all(.[]; (.symbol | type) == "string" and (.symbol | length) > 0)
+             then . else error("regions.json: prod must be a non-empty array of {symbol} objects") end')
+          echo "REGIONS=$regions" >> "$GITHUB_ENV"
+      - name: Run test suite
+        run: uv run --with "cryptography<47" pytest tests --ignore=tests/e2e
+
   coverage:
     if: github.event_name != 'schedule'
     name: Coverage
@@ -203,7 +228,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     permissions: {}
-    needs: [validate-pr-title, lint, build, coverage, gitleaks, e2e-sandbox]
+    needs: [validate-pr-title, lint, build, build-old-cryptography, coverage, gitleaks, e2e-sandbox]
     # Must run unconditionally so this required status check always reports a
     # real conclusion. If it were skipped (e.g. via an `if` that drops out when
     # a dependency fails), branch protection would treat the skip as a pass.

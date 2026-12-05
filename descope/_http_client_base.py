@@ -9,6 +9,7 @@ import threading
 from functools import cached_property
 from http import HTTPStatus
 from importlib.metadata import version
+from typing import Callable
 
 import certifi
 import httpx
@@ -260,6 +261,8 @@ class HTTPClientBase:
         # Sent in the x-descope-license header so Cloudflare can apply the right
         # rate limit bucket per customer tier.
         self.rate_limit_tier: str | None = None
+        # Set by the client to send x-descope-protocol-version: 2 while the cached keys include an ML-DSA-44 key
+        self.send_protocol_version: Callable[[], bool] | None = None
 
         self.client_verify: bool | ssl.SSLContext = False
         if secure:
@@ -329,4 +332,6 @@ class HTTPClientBase:
         headers["Authorization"] = f"Bearer {bearer}"
         if self.rate_limit_tier:
             headers["x-descope-license"] = self.rate_limit_tier
+        if self.send_protocol_version is not None and self.send_protocol_version():
+            headers["x-descope-protocol-version"] = "2"
         return headers

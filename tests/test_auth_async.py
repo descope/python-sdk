@@ -21,10 +21,21 @@ import httpx
 import pytest
 
 from descope.auth_async import AuthAsync
-from descope.common import EndpointsV1, EndpointsV2
+from descope.common import EndpointsV1, EndpointsV2, EndpointsV3
+from descope.descope_client_async import DescopeClientAsync
 from descope.exceptions import ERROR_TYPE_INVALID_TOKEN, AuthException
 from descope.http_client_async import HTTPClientAsync
-from tests.testutils import PUBLIC_KEY_DICT, VALID_REFRESH_TOKEN, VALID_SESSION_TOKEN
+from tests.testutils import (
+    MLDSA_PUBLIC_JWK,
+    PUBLIC_KEY_DICT,
+    RSA_PUBLIC_JWK,
+    VALID_REFRESH_TOKEN,
+    VALID_SESSION_TOKEN,
+    mldsa_token,
+    requires_mldsa,
+    rsa_token,
+    session_claims,
+)
 
 PROJECT_ID = "P2CuC9yv2UGtGI1o84gCZEb9qEQW"
 JWKS_BODY = json.dumps({"keys": [PUBLIC_KEY_DICT]})
@@ -355,6 +366,61 @@ class TestAuthAsyncFetch:
         finally:
             await http.aclose()
 
+    @staticmethod
+    def _keys_routes(v3, v2):
+        """AsyncMock answering the v3 and v2 keys routes with ``(status, body)``."""
+
+        async def fake_get(url, *args, **kwargs):
+            status, body = v3 if "/v3/keys/" in url else v2
+            return MagicMock(text=body, status_code=status, is_success=200 <= status < 300, headers={})
+
+        return AsyncMock(side_effect=fake_get)
+
+    @pytest.mark.asyncio
+    async def test_v3_keys_route_missing_falls_back_to_v2(self):
+        v2 = (200, json.dumps({"keys": [RSA_PUBLIC_JWK]}))
+        for v3 in [(404, "not found"), (200, "<html>Not Found</html>")]:
+            http = _make_http_client()
+            auth = AuthAsync(PROJECT_ID, http_client=http)
+            try:
+                with patch.object(http._async_client, "get", self._keys_routes(v3, v2)) as mock_get:
+                    claims = await auth.validate_token(rsa_token(session_claims(PROJECT_ID)))
+                assert claims["sub"] == "user-id"
+                assert [c.args[0].split("example.com")[1] for c in mock_get.call_args_list] == [
+                    f"{EndpointsV3.public_key_path}/{PROJECT_ID}",
+                    f"{EndpointsV2.public_key_path}/{PROJECT_ID}",
+                ]
+            finally:
+                await http.aclose()
+
+    @pytest.mark.asyncio
+    async def test_v3_keys_server_error_does_not_fall_back(self):
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, http_client=http)
+        try:
+            routes = self._keys_routes((500, "boom"), (200, json.dumps({"keys": [RSA_PUBLIC_JWK]})))
+            with patch.object(http._async_client, "get", routes) as mock_get:
+                with pytest.raises(AuthException):
+                    await auth._fetch_public_keys()
+            assert mock_get.call_count == 1
+        finally:
+            await http.aclose()
+
+    @requires_mldsa
+    @pytest.mark.asyncio
+    async def test_mldsa_session_token_verifies_and_sets_protocol_header(self):
+        client = DescopeClientAsync(PROJECT_ID, base_url="https://example.com")
+        try:
+            assert "x-descope-protocol-version" not in client._auth_http.get_default_headers()
+            keys = (200, json.dumps({"keys": [MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK]}))
+            with patch.object(client._auth_http._async_client, "get", self._keys_routes(keys, (404, ""))):
+                res = await client.validate_session(mldsa_token(session_claims(PROJECT_ID)))
+            assert res["userId"] == "user-id"
+            assert client._auth_http.get_default_headers()["x-descope-protocol-version"] == "2"
+            assert client._mgmt_http.get_default_headers()["x-descope-protocol-version"] == "2"
+        finally:
+            await client.aclose()
+
 
 class TestAuthAsyncValidate:
     @pytest.mark.asyncio
@@ -529,14 +595,31 @@ class TestAuthAsyncSessionFlows:
             await http.aclose()
 
     @pytest.mark.asyncio
-    async def test_validate_and_refresh_session_requires_session(self):
+    async def test_validate_and_refresh_session_requires_session_or_refresh(self):
         http = _make_http_client()
         auth = AuthAsync(PROJECT_ID, public_key=PUBLIC_KEY_DICT, http_client=http)
         try:
             with pytest.raises(AuthException):
-                await auth.validate_and_refresh_session("", VALID_REFRESH_TOKEN)
+                await auth.validate_and_refresh_session("", None)
         finally:
             await http.aclose()
+
+    @pytest.mark.asyncio
+    async def test_validate_and_refresh_session_refreshes_without_session(self):
+        """An ML-DSA session token is never a cookie, so only the refresh token may arrive."""
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, public_key=PUBLIC_KEY_DICT, http_client=http)
+        client = DescopeClientAsync(PROJECT_ID, base_url="https://example.com")
+        try:
+            with patch.object(auth, "refresh_session", AsyncMock(return_value={"ok": 1})) as mock_refresh:
+                assert await auth.validate_and_refresh_session("", VALID_REFRESH_TOKEN) == {"ok": 1}
+            mock_refresh.assert_awaited_once_with(VALID_REFRESH_TOKEN, None)
+            with patch.object(client, "refresh_session", AsyncMock(return_value={"ok": 2})) as mock_client_refresh:
+                assert await client.validate_and_refresh_session(None, VALID_REFRESH_TOKEN) == {"ok": 2}
+            mock_client_refresh.assert_awaited_once_with(VALID_REFRESH_TOKEN, None)
+        finally:
+            await http.aclose()
+            await client.aclose()
 
     @pytest.mark.asyncio
     async def test_validate_and_refresh_session_requires_refresh_when_session_invalid(self):
@@ -632,14 +715,14 @@ class TestAuthAsyncConstruction:
 
     @pytest.mark.asyncio
     async def test_jwks_url_matches_endpoint(self):
-        """Verify the fetch path hits the v2 public-key URL."""
+        """Verify the fetch path hits the v3 public-key URL."""
         http = _make_http_client()
         auth = AuthAsync(PROJECT_ID, http_client=http)
         try:
             with patch.object(http._async_client, "get", AsyncMock(return_value=_jwks_response())) as mock_get:
                 await auth._fetch_public_keys()
             args, _ = mock_get.call_args
-            assert args[0].endswith(f"{EndpointsV2.public_key_path}/{PROJECT_ID}")
+            assert args[0].endswith(f"{EndpointsV3.public_key_path}/{PROJECT_ID}")
         finally:
             await http.aclose()
 
