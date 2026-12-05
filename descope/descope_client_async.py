@@ -263,8 +263,10 @@ class DescopeClientAsync(DescopeClientBase):
         refresh_token: str,
         audience: Iterable[str] | str | None = None,
     ) -> dict:
-        """Validate the session token; refresh it if expired."""
-        self._ensure_present(session_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+        """Validate the session token; refresh it if expired or missing (an ML-DSA session token is never a cookie)."""
+        if not session_token:
+            self._ensure_present(refresh_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+            return await self.refresh_session(refresh_token, audience)
         try:
             return await self._auth.validate_session(session_token, audience)
         except AuthException:

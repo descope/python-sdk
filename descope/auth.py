@@ -163,11 +163,14 @@ class Auth(AuthBase):
         audience: str | None | Iterable[str] = None,
     ) -> dict:
         if not session_token:
-            raise AuthException(
-                400,
-                ERROR_TYPE_INVALID_TOKEN,
-                "Session token is missing",
-            )
+            if not refresh_token:
+                raise AuthException(
+                    400,
+                    ERROR_TYPE_INVALID_TOKEN,
+                    "Session token is missing",
+                )
+            # An ML-DSA session token is never a cookie, so a cookie-based caller may hold only the refresh token
+            return self.refresh_session(refresh_token, audience)
 
         try:
             return self.validate_session(session_token, audience)

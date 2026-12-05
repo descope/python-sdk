@@ -32,6 +32,7 @@ from tests.testutils import (
     VALID_REFRESH_TOKEN,
     VALID_SESSION_TOKEN,
     mldsa_token,
+    requires_mldsa,
     rsa_token,
     session_claims,
 )
@@ -405,6 +406,7 @@ class TestAuthAsyncFetch:
         finally:
             await http.aclose()
 
+    @requires_mldsa
     @pytest.mark.asyncio
     async def test_mldsa_session_token_verifies_and_sets_protocol_header(self):
         client = DescopeClientAsync(PROJECT_ID, base_url="https://example.com")
@@ -593,14 +595,31 @@ class TestAuthAsyncSessionFlows:
             await http.aclose()
 
     @pytest.mark.asyncio
-    async def test_validate_and_refresh_session_requires_session(self):
+    async def test_validate_and_refresh_session_requires_session_or_refresh(self):
         http = _make_http_client()
         auth = AuthAsync(PROJECT_ID, public_key=PUBLIC_KEY_DICT, http_client=http)
         try:
             with pytest.raises(AuthException):
-                await auth.validate_and_refresh_session("", VALID_REFRESH_TOKEN)
+                await auth.validate_and_refresh_session("", None)
         finally:
             await http.aclose()
+
+    @pytest.mark.asyncio
+    async def test_validate_and_refresh_session_refreshes_without_session(self):
+        """An ML-DSA session token is never a cookie, so only the refresh token may arrive."""
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, public_key=PUBLIC_KEY_DICT, http_client=http)
+        client = DescopeClientAsync(PROJECT_ID, base_url="https://example.com")
+        try:
+            with patch.object(auth, "refresh_session", AsyncMock(return_value={"ok": 1})) as mock_refresh:
+                assert await auth.validate_and_refresh_session("", VALID_REFRESH_TOKEN) == {"ok": 1}
+            mock_refresh.assert_awaited_once_with(VALID_REFRESH_TOKEN, None)
+            with patch.object(client, "refresh_session", AsyncMock(return_value={"ok": 2})) as mock_client_refresh:
+                assert await client.validate_and_refresh_session(None, VALID_REFRESH_TOKEN) == {"ok": 2}
+            mock_client_refresh.assert_awaited_once_with(VALID_REFRESH_TOKEN, None)
+        finally:
+            await http.aclose()
+            await client.aclose()
 
     @pytest.mark.asyncio
     async def test_validate_and_refresh_session_requires_refresh_when_session_invalid(self):

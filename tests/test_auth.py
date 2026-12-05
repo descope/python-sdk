@@ -5,6 +5,7 @@ import os
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from enum import Enum
 from http import HTTPStatus
 from types import SimpleNamespace
@@ -36,6 +37,7 @@ from descope.common import (
 )
 from descope.exceptions import ERROR_TYPE_INVALID_TOKEN
 from tests.testutils import (
+    MLDSA_PRIVATE_KEY,
     MLDSA_PUBLIC_JWK,
     PUBLIC_KEY_DICT,
     RSA_PRIVATE_KEY,
@@ -45,6 +47,7 @@ from tests.testutils import (
     SSLMatcher,
     b64url,
     mldsa_token,
+    requires_mldsa,
     rsa_token,
     session_claims,
     unsigned_token,
@@ -1656,6 +1659,7 @@ class TestAuthMLDSA(common.DescopeTest):
         auth._load_public_keys(self._key_set(*jwks))
         return auth
 
+    @requires_mldsa
     def test_mldsa_session_token_verifies(self):
         auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
         token = mldsa_token(session_claims(self.dummy_project_id))
@@ -1667,6 +1671,7 @@ class TestAuthMLDSA(common.DescopeTest):
         self.assertEqual(urls, [f"{common.DEFAULT_BASE_URL}{EndpointsV3.public_key_path}/{self.dummy_project_id}"])
         self.assertTrue(auth.holds_mldsa_key())
 
+    @requires_mldsa
     def test_mldsa_token_signature_and_claims_are_validated(self):
         auth = self._auth_with_keys(MLDSA_PUBLIC_JWK)
         token = mldsa_token(session_claims(self.dummy_project_id))
@@ -1688,6 +1693,7 @@ class TestAuthMLDSA(common.DescopeTest):
         project_aud = mldsa_token(session_claims(self.dummy_project_id, aud=[self.dummy_project_id, "other"]))
         self.assertEqual(auth.validate_session(project_aud)["userId"], "user-id")
 
+    @requires_mldsa
     def test_token_alg_must_match_key_alg(self):
         auth = self._auth_with_keys(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK)
         claims = session_claims(self.dummy_project_id)
@@ -1728,6 +1734,7 @@ class TestAuthMLDSA(common.DescopeTest):
                 )
                 self.assertFalse(auth.holds_mldsa_key())
 
+    @requires_mldsa
     def test_v3_keys_failure_or_empty_set_keeps_cached_keys(self):
         for name, v3 in {"500": (500, "boom"), "empty keys": (200, '{"keys":[]}')}.items():
             with self.subTest(name):
@@ -1745,6 +1752,7 @@ class TestAuthMLDSA(common.DescopeTest):
         self.assertEqual(mock_get.call_count, 1)
         self.assertIn("mldsa-kid", auth.public_keys)
 
+    @requires_mldsa
     def test_protocol_version_header_only_while_mldsa_key_cached(self):
         client = DescopeClient(self.dummy_project_id)
         auth_http, mgmt_http = client._auth_http_client, client._mgmt_http_client
@@ -1765,6 +1773,7 @@ class TestAuthMLDSA(common.DescopeTest):
         self.assertNotIn(self.PROTOCOL_HEADER, auth_http.get_default_headers())
         self.assertNotIn(self.PROTOCOL_HEADER, mgmt_http.get_default_headers())
 
+    @requires_mldsa
     def test_protocol_version_header_never_sent_with_pinned_public_key(self):
         for pinned in (RSA_PUBLIC_JWK, MLDSA_PUBLIC_JWK):
             with self.subTest(pinned["alg"]):
@@ -1779,14 +1788,25 @@ class TestAuthMLDSA(common.DescopeTest):
             res = client.validate_session(mldsa_token(session_claims(self.dummy_project_id)))
         self.assertEqual(res["userId"], "user-id")
 
+    def test_validate_and_refresh_session_refreshes_without_session(self):
+        """An ML-DSA session token is never a cookie, so only the refresh token may arrive."""
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        with patch.object(auth, "refresh_session", return_value={"ok": 1}) as mock_refresh:
+            self.assertEqual(auth.validate_and_refresh_session(None, "refresh-jwt"), {"ok": 1})
+        mock_refresh.assert_called_once_with("refresh-jwt", None)
+        self.assertRaises(AuthException, auth.validate_and_refresh_session, None, None)
+
     def test_mldsa_key_skipped_when_runtime_lacks_mldsa(self):
         auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
-        with patch("descope._auth_base.MLDSA44PublicKey", None):
+        # Runs for real on a cryptography without ML-DSA; elsewhere the import is patched away
+        no_mldsa = nullcontext() if MLDSA_PRIVATE_KEY is None else patch("descope._auth_base.MLDSA44PublicKey", None)
+        with no_mldsa:
             auth._load_public_keys(self._key_set(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK))
         self.assertNotIn("mldsa-kid", auth.public_keys)
         self.assertIn("rsa-kid", auth.public_keys)
         self.assertFalse(auth.holds_mldsa_key())
 
+    @requires_mldsa
     def test_only_mldsa44_public_akp_keys_load(self):
         without_pub = {k: v for k, v in MLDSA_PUBLIC_JWK.items() if k != "pub"}
         invalid = {

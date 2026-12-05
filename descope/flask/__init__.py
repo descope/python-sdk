@@ -129,10 +129,8 @@ def descope_validate_auth(
                 session_token = bearer.strip() or None
             refresh_token = cookies.get(REFRESH_SESSION_COOKIE_NAME, None)
             try:
-                if session_token:
-                    jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
-                else:
-                    jwt_response = descope_client.refresh_session(refresh_token)
+                # Without a session token (an ML-DSA one is never a cookie) this refreshes with the refresh token
+                jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
 
             except AuthException:
                 return Response("Access denied", 401)
@@ -167,6 +165,10 @@ def descope_validate_auth(
                     jwt_response[SESSION_TOKEN_NAME],
                     jwt_response[COOKIE_DATA_NAME],
                 )
+                # With refresh token rotation the refresh returns a new refresh token; the old one stops working
+                refreshed = jwt_response.get(REFRESH_SESSION_TOKEN_NAME, {})
+                if refreshed.get("jwt") and refreshed["jwt"] != refresh_token:
+                    set_cookie_on_response(response, refreshed, jwt_response[COOKIE_DATA_NAME])
             return response
 
         return decorated

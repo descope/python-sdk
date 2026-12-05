@@ -29,7 +29,7 @@ from descope.flask import (
     set_cookie_on_response,
 )
 from tests.common import DescopeTest
-from tests.testutils import mldsa_token, rsa_token, session_claims
+from tests.testutils import mldsa_token, requires_mldsa, rsa_token, session_claims
 
 
 class TestFlaskIntegration(DescopeTest):
@@ -71,6 +71,7 @@ class TestFlaskIntegration(DescopeTest):
         # Verify cookie was set (Flask sets cookies in headers)
         self.assertIsInstance(response, Response)
 
+    @requires_mldsa
     def test_set_cookie_on_response_never_cookies_mldsa_session_token(self):
         cookie_data = {"domain": "", "maxAge": 3600, "path": "/"}
         session_jwt = mldsa_token(session_claims("test-project-id"))
@@ -250,6 +251,7 @@ class TestFlaskIntegration(DescopeTest):
         self.assertEqual(response.status_code, 200)
         mock_validate.assert_called_once_with("mldsa-session", "mock-refresh")
 
+    @requires_mldsa
     def test_validate_auth_decorator_refreshes_after_mldsa_login(self):
         """An ML-DSA login leaves only the refresh cookie, so the next request refreshes the session."""
 
@@ -260,12 +262,36 @@ class TestFlaskIntegration(DescopeTest):
 
         session_jwt = mldsa_token(session_claims("test-project-id"))
         refreshed = dict(self.mock_jwt_response, **{SESSION_TOKEN_NAME: {"drn": "DS", "jwt": session_jwt}})
-        with patch.object(self.descope_client, "refresh_session", return_value=refreshed) as mock_refresh:
+        with patch.object(self.descope_client._auth, "refresh_session", return_value=refreshed) as mock_refresh:
             self._set_cookies(session=False)
             response = self.client.get("/protected")
         self.assertEqual(response.status_code, 200)
-        mock_refresh.assert_called_once_with("mock-refresh")
+        mock_refresh.assert_called_once_with("mock-refresh", None)
         self.assertFalse(any(session_jwt in c for c in response.headers.getlist("Set-Cookie")))
+
+    def test_validate_auth_decorator_writes_back_rotated_refresh_token(self):
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        cookie_data = {"domain": "", "maxAge": 3600, "path": "/"}
+        rotated = {
+            SESSION_TOKEN_NAME: {"drn": "DS", "jwt": "new-session"},
+            REFRESH_SESSION_TOKEN_NAME: {"drn": REFRESH_SESSION_COOKIE_NAME, "jwt": "rotated-refresh"},
+            COOKIE_DATA_NAME: cookie_data,
+        }
+        not_rotated = dict(rotated, **{REFRESH_SESSION_TOKEN_NAME: {"drn": "DSR", "jwt": "mock-refresh"}})
+        for jwt_response, expected in (
+            (rotated, ["DS=new-session", "DSR=rotated-refresh"]),
+            (not_rotated, ["DS=new-session"]),
+        ):
+            with patch.object(self.descope_client, "validate_and_refresh_session", return_value=jwt_response):
+                self._set_cookies()
+                response = self.client.get("/protected")
+            cookies = response.headers.getlist("Set-Cookie")
+            self.assertEqual([c.split(";")[0] for c in cookies], expected)
+            self.assertTrue(all("Path=/" in c and "Secure" in c and "HttpOnly" in c for c in cookies))
 
     def test_validate_auth_decorator_rate_limited_refresh(self):
         @self.app.route("/protected")
@@ -273,7 +299,8 @@ class TestFlaskIntegration(DescopeTest):
         def protected():
             return Response("Protected content", 200)
 
-        with patch.object(self.descope_client, "refresh_session", side_effect=RateLimitException(429, "rate limit")):
+        rate_limited = RateLimitException(429, "rate limit")
+        with patch.object(self.descope_client, "validate_and_refresh_session", side_effect=rate_limited):
             self._set_cookies(session=False)
             response = self.client.get("/protected")
         self.assertEqual(response.status_code, 429)
