@@ -121,10 +121,17 @@ def descope_validate_auth(
             _roles = [] if roles is None else roles
 
             cookies = request.cookies.copy()
+            # ML-DSA session tokens are never cookies, so the session token may arrive as a bearer token instead
             session_token = cookies.get(SESSION_COOKIE_NAME, None)
+            auth_scheme, _, bearer = request.headers.get("Authorization", "").partition(" ")
+            if not session_token and auth_scheme.lower() == "bearer":
+                session_token = bearer.strip() or None
             refresh_token = cookies.get(REFRESH_SESSION_COOKIE_NAME, None)
             try:
-                jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
+                if session_token:
+                    jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
+                else:
+                    jwt_response = descope_client.refresh_session(refresh_token)
 
             except AuthException:
                 return Response("Access denied", 401)
