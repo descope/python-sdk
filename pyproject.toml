@@ -135,7 +135,9 @@ ignore = [
 safe_licenses = [
     "MIT License",
     "MIT",
+    "MIT-0",
     "ISC License (ISCL)",
+    "ISC",
     "Apache-2.0",
     "BSD License",
     "BSD-2-Clause",
