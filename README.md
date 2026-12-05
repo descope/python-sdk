@@ -4,12 +4,12 @@
 
 | Name                                                    |    Stmts |     Miss |   Cover |   Missing |
 |-------------------------------------------------------- | -------: | -------: | ------: | --------: |
-| descope/\_auth\_base.py                                 |      245 |        1 |     99% |       182 |
+| descope/\_auth\_base.py                                 |      287 |        1 |     99% |       217 |
 | descope/\_authmethod\_base.py                           |       13 |        1 |     92% |        15 |
 | descope/\_client\_base.py                               |       97 |        3 |     97% |49, 150, 200 |
 | descope/\_http\_base.py                                 |       11 |        1 |     91% |         8 |
-| descope/auth.py                                         |       86 |        3 |     97% |85, 136, 169 |
-| descope/auth\_async.py                                  |      115 |        1 |     99% |       158 |
+| descope/auth.py                                         |       96 |        3 |     97% |93, 144, 180 |
+| descope/auth\_async.py                                  |      125 |        1 |     99% |       168 |
 | descope/authmethod/\_enchantedlink\_base.py             |       64 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_magiclink\_base.py                 |       61 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_otp\_base.py                       |       64 |        7 |     89% |60, 97, 99, 101, 124, 126, 128 |
@@ -19,9 +19,9 @@
 | descope/authmethod/magiclink\_async.py                  |       51 |        1 |     98% |        50 |
 | descope/authmethod/password.py                          |       49 |        1 |     98% |       119 |
 | descope/authmethod/password\_async.py                   |       43 |        1 |     98% |        62 |
-| descope/descope\_client.py                              |      128 |        3 |     98% |   127-129 |
-| descope/descope\_client\_async.py                       |      156 |        1 |     99% |       207 |
-| descope/jwt\_common.py                                  |       51 |        4 |     92% | 27-29, 96 |
+| descope/descope\_client.py                              |      130 |        3 |     98% |   129-131 |
+| descope/descope\_client\_async.py                       |      160 |        1 |     99% |       209 |
+| descope/jwt\_common.py                                  |       57 |        4 |     93% |37-39, 106 |
 | descope/management/\_lists\_base.py                     |       43 |        1 |     98% |        20 |
 | descope/management/\_outbound\_application\_base.py     |       60 |        4 |     93% |96, 100, 102, 104 |
 | descope/management/\_sso\_settings\_base.py             |      124 |        1 |     99% |         7 |
@@ -38,7 +38,7 @@
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
 | descope/management/user.py                              |      329 |        4 |     99% |831, 1207, 1209, 1211 |
 | descope/management/user\_async.py                       |      330 |        4 |     99% |836, 1212, 1214, 1216 |
-|                                               **TOTAL** | **6967** |  **108** | **98%** |           |
+|                                               **TOTAL** | **7047** |  **108** | **98%** |           |
 
 78 files skipped due to complete coverage.
 
