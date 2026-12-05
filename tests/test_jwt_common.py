@@ -9,7 +9,7 @@ from descope.jwt_common import (
     generate_jwt_response,
     is_mldsa_token,
 )
-from tests.testutils import mldsa_token, rsa_token, session_claims
+from tests.testutils import mldsa_token, requires_mldsa, rsa_token, session_claims
 
 
 class TestJwtCommon(unittest.TestCase):
@@ -65,6 +65,7 @@ class TestJwtCommon(unittest.TestCase):
             warnings.simplefilter("ignore", UserWarning)
             assert decode_token_unverified("not-a-jwt") == {}
 
+    @requires_mldsa
     def test_is_mldsa_token(self):
         claims = session_claims("project")
         assert is_mldsa_token(mldsa_token(claims))

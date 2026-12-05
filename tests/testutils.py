@@ -4,8 +4,15 @@ import time
 from ssl import SSLContext
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric import mldsa, rsa
+import pytest
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+except ImportError:  # cryptography < 47 has no ML-DSA
+    mldsa = None  # type: ignore[assignment]
 
 # Test fixtures: ES384 key + JWTs signed with kid=P2CuC9yv2UGtGI1o84gCZEb9qEQW
 PUBLIC_KEY_DICT = {
@@ -69,14 +76,19 @@ def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-# ML-DSA-44 and RS256 signing keys generated per test run, with their public JWKs
-MLDSA_PRIVATE_KEY = mldsa.MLDSA44PrivateKey.generate()
+# ML-DSA-44 and RS256 signing keys generated per test run, with their public JWKs. Without ML-DSA in the
+# installed cryptography, MLDSA_PRIVATE_KEY is None, the JWK holds a zero key and the ML-DSA tests are skipped.
+try:
+    MLDSA_PRIVATE_KEY = mldsa.MLDSA44PrivateKey.generate() if mldsa else None
+except UnsupportedAlgorithm:  # cryptography 47 built against OpenSSL
+    MLDSA_PRIVATE_KEY = None
+requires_mldsa = pytest.mark.skipif(MLDSA_PRIVATE_KEY is None, reason="cryptography without ML-DSA")
 MLDSA_PUBLIC_JWK = {
     "kty": "AKP",
     "alg": "ML-DSA-44",
     "kid": "mldsa-kid",
     "use": "sig",
-    "pub": b64url(MLDSA_PRIVATE_KEY.public_key().public_bytes_raw()),
+    "pub": b64url(MLDSA_PRIVATE_KEY.public_key().public_bytes_raw() if MLDSA_PRIVATE_KEY else bytes(1312)),
 }
 RSA_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 RSA_PUBLIC_JWK = dict(
@@ -95,6 +107,7 @@ def unsigned_token(header: dict, claims: dict) -> str:
 
 
 def mldsa_token(claims: dict, kid: str = "mldsa-kid") -> str:
+    assert MLDSA_PRIVATE_KEY is not None, "use @requires_mldsa"
     signing_input = unsigned_token({"alg": "ML-DSA-44", "kid": kid, "typ": "JWT"}, claims)
     return f"{signing_input}.{b64url(MLDSA_PRIVATE_KEY.sign(signing_input.encode()))}"
 
