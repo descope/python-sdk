@@ -8,6 +8,7 @@ from typing import Iterable
 import httpx
 
 from descope._client_base import DescopeClientBase
+from descope._http_client_base import ContextVarLastResponseStore
 from descope.auth_async import AuthAsync
 from descope.authmethod.enchantedlink_async import EnchantedLinkAsync
 from descope.authmethod.magiclink_async import MagicLinkAsync
@@ -87,6 +88,7 @@ class DescopeClientAsync(DescopeClientBase):
             verbose=verbose,
         )
 
+        self._last_response_store = ContextVarLastResponseStore()
         self._auth_http = HTTPClientAsync(
             project_id=self._project_id,
             base_url=base_url,
@@ -94,6 +96,7 @@ class DescopeClientAsync(DescopeClientBase):
             secure=not skip_verify,
             management_key=auth_management_key or os.getenv("DESCOPE_AUTH_MANAGEMENT_KEY"),
             verbose=verbose,
+            last_response_store=self._last_response_store,
         )
         self._mgmt_http = HTTPClientAsync(
             project_id=self._project_id,
@@ -102,6 +105,7 @@ class DescopeClientAsync(DescopeClientBase):
             secure=not skip_verify,
             management_key=management_key or os.getenv("DESCOPE_MANAGEMENT_KEY"),
             verbose=verbose,
+            last_response_store=self._last_response_store,
         )
         self._auth = AuthAsync(
             self._project_id,
@@ -109,6 +113,8 @@ class DescopeClientAsync(DescopeClientBase):
             jwt_validation_leeway,
             http_client=self._auth_http,
         )
+        self._auth_http.send_protocol_version = self._auth.holds_mldsa_key
+        self._mgmt_http.send_protocol_version = self._auth.holds_mldsa_key
         self._fga_cache_url = fga_cache_url
         self._mgmt = MGMTAsync(
             http_client=self._mgmt_http,
@@ -257,23 +263,43 @@ class DescopeClientAsync(DescopeClientBase):
         refresh_token: str,
         audience: Iterable[str] | str | None = None,
     ) -> dict:
-        """Validate the session token; refresh it if expired."""
-        self._ensure_present(session_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+        """Validate the session token; refresh it if expired or missing (an ML-DSA session token is never a cookie)."""
+        if not session_token:
+            self._ensure_present(refresh_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+            return await self.refresh_session(refresh_token, audience)
         try:
             return await self._auth.validate_session(session_token, audience)
         except AuthException:
             self._ensure_present(refresh_token, "Refresh token is missing", ERROR_TYPE_INVALID_TOKEN)
             return await self.refresh_session(refresh_token, audience)
 
-    async def logout(self, refresh_token: str):
-        """Logout the user from the current session and revoke the refresh token."""
-        self._require_refresh_token(refresh_token)
-        return await self._auth_http.post(EndpointsV1.logout_path, body={}, pswd=refresh_token)
+    async def logout(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ):
+        """Logout the user from the current session and revoke the refresh token.
 
-    async def logout_all(self, refresh_token: str):
-        """Logout the user from all active sessions and revoke the refresh token."""
+        With sso_logout, see DescopeClient.logout: the response JSON may hold "ssoLogoutUrl".
+        """
         self._require_refresh_token(refresh_token)
-        return await self._auth_http.post(EndpointsV1.logout_all_path, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return await self._auth_http.post(EndpointsV1.logout_path, body=body, pswd=refresh_token)
+
+    async def logout_all(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ):
+        """Logout the user from all active sessions and revoke the refresh token.
+
+        With sso_logout, see DescopeClient.logout_all: the response JSON may hold "ssoLogoutUrl".
+        """
+        self._require_refresh_token(refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return await self._auth_http.post(EndpointsV1.logout_all_path, body=body, pswd=refresh_token)
 
     async def me(self, refresh_token: str) -> dict:
         """Retrieve user details for the refresh token."""
@@ -319,7 +345,9 @@ class DescopeClientAsync(DescopeClientBase):
         return await self._auth.select_tenant(tenant_id, refresh_token)
 
     def get_last_response(self):
-        """Get the last HTTP response when verbose mode is enabled."""
-        mgmt_resp = self._mgmt_http.get_last_response()
-        auth_resp = self._auth_http.get_last_response()
-        return mgmt_resp or auth_resp
+        """Get the last HTTP response when verbose mode is enabled.
+
+        Returns the most recent response across auth and mgmt operations,
+        whichever ran last.
+        """
+        return self._last_response_store.get()

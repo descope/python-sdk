@@ -7,6 +7,7 @@ from typing import Iterable
 import httpx
 
 from descope._client_base import DescopeClientBase
+from descope._http_client_base import ThreadLocalLastResponseStore
 from descope.auth import Auth
 from descope.authmethod.enchantedlink import EnchantedLink  # noqa: F401
 from descope.authmethod.magiclink import MagicLink  # noqa: F401
@@ -54,6 +55,7 @@ class DescopeClient(DescopeClientBase):
             base_url=base_url,
             verbose=verbose,
         )
+        self._last_response_store = ThreadLocalLastResponseStore()
         auth_http_client = HTTPClient(
             project_id=self._project_id,
             base_url=base_url,
@@ -61,6 +63,7 @@ class DescopeClient(DescopeClientBase):
             secure=not skip_verify,
             management_key=auth_management_key or os.getenv("DESCOPE_AUTH_MANAGEMENT_KEY"),
             verbose=verbose,
+            last_response_store=self._last_response_store,
         )
         self._auth = Auth(
             self._project_id,
@@ -87,6 +90,7 @@ class DescopeClient(DescopeClientBase):
             secure=auth_http_client.secure,
             management_key=management_key or os.getenv("DESCOPE_MANAGEMENT_KEY"),
             verbose=verbose,
+            last_response_store=self._last_response_store,
         )
         self._mgmt = MGMT(
             http_client=mgmt_http_client,
@@ -94,9 +98,10 @@ class DescopeClient(DescopeClientBase):
             fga_cache_url=fga_cache_url,
         )
 
-        # Store references to HTTP clients for verbose mode access
         self._auth_http_client = auth_http_client
         self._mgmt_http_client = mgmt_http_client
+        auth_http_client.send_protocol_version = self._auth.holds_mldsa_key
+        mgmt_http_client.send_protocol_version = self._auth.holds_mldsa_key
 
         # Synchronous license handshake so the first management request after
         # construction can carry the x-descope-license header. Backend skips
@@ -215,13 +220,23 @@ class DescopeClient(DescopeClientBase):
         """
         return self._auth.validate_and_refresh_session(session_token, refresh_token, audience)
 
-    def logout(self, refresh_token: str) -> httpx.Response:
+    def logout(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ) -> httpx.Response:
         """
         Logout user from current session and revoke the refresh_token. After calling this function,
             you must invalidate or remove any cookies you have created.
 
         Args:
         refresh_token (str): The refresh token
+        sso_logout (bool): Optional, also log the user out at the SSO IdP when the session signed in through
+            a SAML SSO configuration with single logout turned on. The response JSON then holds "ssoLogoutUrl":
+            send the browser there. It is absent when there is nothing to do at the IdP.
+        redirect_url (str): Optional, with sso_logout, where the browser lands after the IdP logout. Must be in
+            the project's approved domains. Empty uses the SSO configuration's redirect URL.
 
         Return value (httpx.Response): returns the response from the Descope server
 
@@ -230,15 +245,26 @@ class DescopeClient(DescopeClientBase):
         """
         self._require_refresh_token(refresh_token)
         uri = EndpointsV1.logout_path
-        return self._auth.http_client.post(uri, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return self._auth.http_client.post(uri, body=body, pswd=refresh_token)
 
-    def logout_all(self, refresh_token: str) -> httpx.Response:
+    def logout_all(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ) -> httpx.Response:
         """
         Logout user from all active sessions and revoke the refresh_token. After calling this function,
             you must invalidate or remove any cookies you have created.
 
         Args:
         refresh_token (str): The refresh token
+        sso_logout (bool): Optional, also log the user out at the SSO IdP when the session signed in through
+            a SAML SSO configuration with single logout turned on. The response JSON then holds "ssoLogoutUrl":
+            send the browser there. It is absent when there is nothing to do at the IdP.
+        redirect_url (str): Optional, with sso_logout, where the browser lands after the IdP logout. Must be in
+            the project's approved domains. Empty uses the SSO configuration's redirect URL.
 
         Return value (httpx.Response): returns the response from the Descope server
 
@@ -247,7 +273,8 @@ class DescopeClient(DescopeClientBase):
         """
         self._require_refresh_token(refresh_token)
         uri = EndpointsV1.logout_all_path
-        return self._auth.http_client.post(uri, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return self._auth.http_client.post(uri, body=body, pswd=refresh_token)
 
     def me(self, refresh_token: str) -> dict:
         """
@@ -378,7 +405,8 @@ class DescopeClient(DescopeClientBase):
 
         Returns:
             DescopeResponse: The last response if verbose mode is enabled.
-                           Returns the most recent response from either auth or mgmt operations.
+                           Returns the most recent response across auth and mgmt
+                           operations, whichever ran last.
                            None if verbose mode is disabled or no requests have been made.
 
         Example:
@@ -392,10 +420,4 @@ class DescopeClient(DescopeClientBase):
                     cf_ray = resp.headers.get("cf-ray")
                     status = resp.status_code
         """
-        # Return the most recently used response
-        mgmt_resp = self._mgmt_http_client.get_last_response()
-        auth_resp = self._auth_http_client.get_last_response()
-
-        # Return whichever is not None, preferring mgmt if both exist
-        # (in practice, only one should be non-None at a time)
-        return mgmt_resp or auth_resp
+        return self._last_response_store.get()

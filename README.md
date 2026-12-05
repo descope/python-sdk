@@ -70,25 +70,26 @@ These sections show how to use the SDK to perform permission and user management
 
 1. [Manage Tenants](#manage-tenants)
 2. [Manage Users](#manage-users)
-3. [Manage Access Keys](#manage-access-keys)
-4. [Manage SSO Setting](#manage-sso-setting)
-5. [Manage Permissions](#manage-permissions)
-6. [Manage Roles](#manage-roles)
-7. [Query SSO Groups](#query-sso-groups)
-8. [Manage Flows](#manage-flows-and-theme)
-9. [Manage JWTs](#manage-jwts)
-10. [Impersonate](#impersonate)
-11. [Embedded links](#embedded-links)
-12. [Audit](#audit)
-13. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
-14. [Manage Project](#manage-project)
-15. [Manage SSO Applications](#manage-sso-applications)
-16. [Manage Outbound Applications](#manage-outbound-applications)
-17. [Manage Descopers](#manage-descopers)
-18. [Manage Management Keys](#manage-management-keys)
-19. [Manage Engines](#manage-engines)
+3. [Manage Families](#manage-families)
+4. [Manage Access Keys](#manage-access-keys)
+5. [Manage SSO Setting](#manage-sso-setting)
+6. [Manage Permissions](#manage-permissions)
+7. [Manage Roles](#manage-roles)
+8. [Query SSO Groups](#query-sso-groups)
+9. [Manage Flows](#manage-flows-and-theme)
+10. [Manage JWTs](#manage-jwts)
+11. [Impersonate](#impersonate)
+12. [Embedded links](#embedded-links)
+13. [Audit](#audit)
+14. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
+15. [Manage Project](#manage-project)
+16. [Manage SSO Applications](#manage-sso-applications)
+17. [Manage Outbound Applications](#manage-outbound-applications)
+18. [Manage Descopers](#manage-descopers)
+19. [Manage Management Keys](#manage-management-keys)
+20. [Manage Engines](#manage-engines)
 
-If you wish to run any of our code samples and play with them, check out our [Code Examples](#code-examples) section.
+If you wish to run any of our code samples and play with them, check out our [Code Samples](#code-samples) section.
 
 If you're performing end-to-end testing, check out the [Utils for your end to end (e2e) tests and integration tests](#utils-for-your-end-to-end-e2e-tests-and-integration-tests) section. You will need to use the `DescopeClient` object created under [Setup](#setup-1) guide.
 
@@ -112,9 +113,7 @@ masked_address = descope_client.otp.sign_up(method=DeliveryMethod.EMAIL, login_i
 The user will receive a code using the selected delivery method. Verify that code using:
 
 ```python
-jwt_response = descope_client.otp.verify_code(
-    method=DeliveryMethod.EMAIL, login_id=email, code=value
-)
+jwt_response = descope_client.otp.verify_code(method=DeliveryMethod.EMAIL, login_id=email, code=value)
 session_token = jwt_response[SESSION_TOKEN_NAME].get("jwt")
 refresh_token = jwt_response[REFRESH_SESSION_TOKEN_NAME].get("jwt")
 ```
@@ -135,7 +134,7 @@ from descope import DeliveryMethod
 masked_address = descope_client.magiclink.sign_up_or_in(
     method=DeliveryMethod.EMAIL,
     login_id="desmond@descope.com",
-    uri="http://myapp.com/verify-magic-link", # Set redirect URI here or via console
+    uri="http://myapp.com/verify-magic-link",  # Set redirect URI here or via console
 )
 ```
 
@@ -171,11 +170,34 @@ The user can either `sign up`, `sign in` or `sign up or in`
 ```python
 resp = descope_client.enchantedlink.sign_up_or_in(
     login_id=email,
-    uri="http://myapp.com/verify-enchanted-link", # Set redirect URI here or via console
+    uri="http://myapp.com/verify-enchanted-link",  # Set redirect URI here or via console
 )
-link_identifier = resp["linkId"] # Show the user which link they should press in their email
-pending_ref = resp["pendingRef"] # Used to poll for a valid session
-masked_email = resp["maskedEmail"] # The email that the message was sent to in a masked format
+link_identifier = resp["linkId"]  # Show the user which link they should press in their email
+pending_ref = resp["pendingRef"]  # Used to poll for a valid session
+masked_email = resp["maskedEmail"]  # The email that the message was sent to in a masked format
+```
+
+To deliver the link by SMS instead, use the phone variants — `sign_up_with_phone`,
+`sign_in_with_phone` and `sign_up_or_in_with_phone`. They return `maskedPhone` in place
+of `maskedEmail`. The SMS carries only the correct link, so there is nothing for the
+user to choose:
+
+```python
+resp = descope_client.enchantedlink.sign_up_or_in_with_phone(
+    phone=phone,
+    uri="http://myapp.com/verify-enchanted-link",  # Set redirect URI here or via console
+)
+link_identifier = resp["linkId"]  # Show the user which link they should press in their SMS
+pending_ref = resp["pendingRef"]  # Used to poll for a valid session
+masked_phone = resp["maskedPhone"]  # The phone number that the message was sent to in a masked format
+```
+
+An existing user's email or phone can be updated with an enchanted link sent to the new
+address, which the user must click to confirm the change:
+
+```python
+descope_client.enchantedlink.update_user_email(login_id, new_email, refresh_token)
+descope_client.enchantedlink.update_user_phone(login_id, new_phone, refresh_token)
 ```
 
 After sending the link, you must poll to receive a valid session using the `pending_ref` from
@@ -189,8 +211,8 @@ while not done and i < max_tries:
         sleep(4)
         jwt_response = descope_client.enchantedlink.get_session(pending_ref)
         done = True
-    except AuthException as e: # Poll while still receiving 401 Unauthorized
-        if e.status_code != 401: # Other failures means something's wrong, abort
+    except AuthException as e:  # Poll while still receiving 401 Unauthorized
+        if e.status_code != 401:  # Other failures means something's wrong, abort
             logging.info(f"Failed pending session, err: {e}")
             done = True
 
@@ -216,10 +238,9 @@ The session and refresh JWTs should be returned to the caller, and passed with e
 Users can authenticate using their social logins, using the OAuth protocol. Configure your OAuth settings on the [Descope console](https://app.descope.com/settings/authentication/social). To start a flow call:
 
 ```python
-
 descope_client.oauth.start(
-    provider="google", # Choose an oauth provider out of the supported providers
-    return_url="https://my-app.com/handle-oauth", # Can be configured in the console instead of here
+    provider="google",  # Choose an oauth provider out of the supported providers
+    return_url="https://my-app.com/handle-oauth",  # Can be configured in the console instead of here
 )
 ```
 
@@ -239,8 +260,8 @@ Users can authenticate to a specific tenant using SAML/OIDC based on the tenant 
 
 ```python
 descope_client.sso.start(
-    tenant="my-tenant-ID", # Choose which tenant to log into
-    return_url="https://my-app.com/handle-sso", # Can be configured in the console instead of here
+    tenant="my-tenant-ID",  # Choose which tenant to log into
+    return_url="https://my-app.com/handle-sso",  # Can be configured in the console instead of here
 )
 ```
 
@@ -288,7 +309,7 @@ the app produces.
 ```python
 jwt_response = descope_client.totp.sign_in_code(
     login_id=email,
-    code=code, # Code from authenticator app
+    code=code,  # Code from authenticator app
 )
 session_token = jwt_response[SESSION_TOKEN_NAME].get("jwt")
 refresh_token = jwt_response[REFRESH_SESSION_TOKEN_NAME].get("jwt")
@@ -302,6 +323,14 @@ Pass the loginId to the function to remove the user's TOTP seed.
 
 ```python
 response = descope_client.mgmt.user.remove_totp_seed(login_id=login_id)
+```
+
+#### Deleting Recovery Codes
+
+Pass the user's login ID or user ID to the function to revoke all of the user's recovery codes.
+
+```python
+response = descope_client.mgmt.user.remove_recovery_codes(login_id=login_id)
 ```
 
 ### Passwords
@@ -397,6 +426,8 @@ jwt_response = descope_client.validate_and_refresh_session(session_token, refres
 Choose the right session validation and refresh combination that suits your needs.
 
 Note: all those validation apis can receive an optional 'audience' parameter that should be provided when using jwt that has the 'aud' claim.
+
+Note: session tokens signed with ML-DSA-44 (post-quantum) are verified when the installed `cryptography` package is 48 or later. With an older version the SDK skips ML-DSA keys, does not ask Descope for ML-DSA session tokens, and keeps verifying classical tokens. ML-DSA session tokens are too large to store in a cookie next to the refresh token, so return the session token to the client in the response body and have it send the token in the `Authorization: Bearer` header. The Flask helpers never set an ML-DSA session token as a cookie, and `descope_validate_auth` reads the bearer token. When no session token arrives, `validate_and_refresh_session` refreshes the session with the refresh token; that costs a refresh call per request, so treat it as a recovery path and send the bearer token on later requests.
 
 Refreshed sessions return the same response as is returned when users first sign up / log in,
 containing the session and refresh tokens, as well as all of the JWT claims.
@@ -494,6 +525,18 @@ invalidate all user's refresh tokens. After calling this function, you must inva
 descope_client.logout_all(refresh_token)
 ```
 
+If the user signed in through a tenant's SAML SSO configuration with single logout turned on, pass `sso_logout=True`
+(to `logout` or `logout_all`) to log them out at the identity provider (IdP) too. The response then holds `ssoLogoutUrl`:
+send the browser there. The IdP logs the user out and the browser comes back to `redirect_url`, which must be in the
+project's approved domains (omit it to use the SSO configuration's redirect URL). `ssoLogoutUrl` is absent when there is
+nothing to do at the IdP. The Descope session ends either way.
+
+```python
+res = descope_client.logout(refresh_token, sso_logout=True, redirect_url="https://your.domain.com/signed-out")
+sso_logout_url = res.json().get("ssoLogoutUrl")
+# Redirect the browser to sso_logout_url when set, or straight to your signed-out page otherwise
+```
+
 ### History
 
 You can get the current session user history.
@@ -553,15 +596,12 @@ logger = logging.getLogger(__name__)
 client = DescopeClient(
     project_id="<Project ID>",
     management_key="<Management Key>",
-    verbose=True  # Enable response metadata capture
+    verbose=True,  # Enable response metadata capture
 )
 
 try:
     # Make any API call
-    client.mgmt.user.create(
-        login_id="test@example.com",
-        email="test@example.com"
-    )
+    client.mgmt.user.create(login_id="test@example.com", email="test@example.com")
 except AuthException as e:
     # Access the last response metadata for debugging
     response = client.get_last_response()
@@ -580,6 +620,7 @@ except AuthException as e:
 - When enabled, only the **most recent** HTTP response is stored
 - `get_last_response()` returns `None` when verbose mode is disabled
 - The response object provides dict-like access to JSON data while also exposing HTTP metadata
+- A response object is always truthy, including when the body is empty or not JSON, so `if response:` is a safe presence check
 
 **Available metadata on response objects:**
 - `response.headers` - HTTP response headers (dict-like object)
@@ -587,7 +628,9 @@ except AuthException as e:
 - `response.text` - Raw response body as text (str)
 - `response.url` - Request URL (str)
 - `response.ok` - Whether status code is < 400 (bool)
-- `response.json()` - Parsed JSON response (dict/list)
+- `response.json()` - Parsed JSON response (dict/list), raises if the body is not JSON
+- `response.is_json` - Whether the body can be parsed as JSON (bool)
+- `response.raw` - The underlying `httpx.Response`
 - `response["key"]` - Dict-like access to JSON data (for backward compatibility)
 
 For a complete example, see [samples/verbose_mode_example.py](https://github.com/descope/python-sdk/blob/main/samples/verbose_mode_example.py).
@@ -611,6 +654,12 @@ descope_client.mgmt.tenant.update(
     name="My First Tenant",
     self_provisioning_domains=["domain.com", "another-domain.com"],
     custom_attributes={"attribute-name": "value"},
+)
+
+# Patch only updates the fields you pass in - everything else on the tenant is left untouched.
+descope_client.mgmt.tenant.patch_tenant(
+    id="my-custom-id",
+    disabled=True,
 )
 
 # Managing the tenant's settings
@@ -689,6 +738,11 @@ descope_client.mgmt.user.invite(
     invite_url="invite.me"
 )
 
+# NOTE: `invite` only controls whether an invitation message is sent - it does NOT
+# change the user's status. A newly invited user starts out in the "invited" status,
+# not "enabled". If your use case requires the user to be active immediately, set
+# `status="enabled"` explicitly via `create`/`patch`, or call `activate()` afterwards.
+
 # Batch invite
 descope_client.mgmt.user.invite_batch(
     users=[
@@ -708,7 +762,9 @@ descope_client.mgmt.user.invite_batch(
     send_sms=True,
 )
 
-# Update will override all fields as is. Use carefully.
+# Update will override all fields as is, including family memberships: omitting
+# family_associations removes the user from all of their families, and updating a dependent
+# requires family_associations with the dependent's family. Use carefully, or use patch instead.
 descope_client.mgmt.user.update(
     login_id="desmond@descope.com",
     email="desmond@descope.com",
@@ -777,6 +833,22 @@ descope_client.mgmt.user.logout_user("<login-id>")
 # Logout user from all devices by user ID
 descope_client.mgmt.user.logout_user_by_user_id("<user-id>")
 
+# Logout all sessions created in a time range. before and after are both optional, but at least one is required.
+# Omit before to use the server's current time (don't pass the current time yourself, a before in the future is rejected),
+# omit after for an open-ended range. Datetimes must be timezone-aware.
+# Each session is logged out on its next refresh or validation. The range stays active for a year.
+# The returned range is what the server stored, which may have a later after than requested.
+from datetime import datetime, timedelta, timezone
+# Log out sessions created in the last hour
+logout_range = descope_client.mgmt.user.logout_sessions_created_between(
+    after=datetime.now(timezone.utc) - timedelta(hours=1),
+)
+
+# List active ranges, and delete one. Deleting stops it from logging out matching sessions
+# it hasn't logged out yet; sessions already logged out stay logged out.
+ranges = descope_client.mgmt.user.list_logout_session_ranges()
+descope_client.mgmt.user.delete_logout_session_range(logout_range.id)
+
 # Load users by their user id
 users_resp = descope_client.mgmt.user.load_users(user_ids=["<user-id>"])
 users = users_resp["users"]
@@ -803,16 +875,122 @@ You can also set a temporary password that the user will be forced to change on 
 For a user that already has an active password, you can expire their current password, effectively requiring them to change it on the next login.
 
 ```Python
-
 # Set a user's temporary password
-descope_client.mgmt.user.set_temporary_password('<login-id>', '<some-password>');
-
+descope_client.mgmt.user.set_temporary_password("<login-id>", "<some-password>")
 # Set a user's password
-descope_client.mgmt.user.set_active_password('<login-id>', '<some-password>');
-
+descope_client.mgmt.user.set_active_password("<login-id>", "<some-password>")
 # Or alternatively, expire a user password
-descope_client.mgmt.user.expirePassword('<login-id>');
+descope_client.mgmt.user.expirePassword("<login-id>")
 ```
+
+### Manage Families
+
+Family accounts group users - for example a guardian and their dependents - that share access and
+family-scoped attributes. Enable family accounts for the project, then create families, add users to them
+and manage dependents:
+
+```Python
+from descope import AssociatedFamily, CustomAttribute
+
+# Get and configure the project's family account settings. Omitted fields are left unchanged.
+settings = descope_client.mgmt.family.get_settings()
+descope_client.mgmt.family.configure_settings(
+    enabled=True,
+    max_family_members=6,
+    allow_multiple_families_users=True,
+)
+
+# Define custom attributes on the family entity itself (type 1 is a string attribute)
+descope_client.mgmt.family.create_custom_attributes([CustomAttribute("plan", 1, display_name="Plan")])
+attributes = descope_client.mgmt.family.load_custom_attributes()["data"]
+descope_client.mgmt.family.delete_custom_attributes(["plan"])
+
+# Create a family. You can optionally set your own family ID.
+family = descope_client.mgmt.family.create(
+    name="Demo Family",
+    custom_attributes={"plan": "free"},
+    id="my-family-id",  # This is optional.
+)["family"]
+
+# Update only changes the fields you pass in - everything else on the family is left untouched.
+# custom_attributes replaces all of the family's custom attributes, it is not merged.
+descope_client.mgmt.family.update(id="my-family-id", name="Demo Family (renamed)")
+
+# Search families. Called with no arguments, returns all families.
+families = descope_client.mgmt.family.search_all(ids=["my-family-id"])["families"]
+for family in families:
+    print(family["name"])
+
+# Family deletion cannot be undone. Use carefully.
+descope_client.mgmt.family.delete(id="my-family-id")
+```
+
+Users are added to families with `AssociatedFamily`, which can also set the user's roles in the family and
+family-scoped attribute values - user attributes whose values are held per family membership:
+
+```Python
+# Define family-scoped user attributes (a separate set from the plain user custom attributes)
+descope_client.mgmt.user.create_family_scoped_custom_attributes(
+    [CustomAttribute("nickname", 1, display_name="Nickname")]
+)
+attributes = descope_client.mgmt.user.load_family_scoped_custom_attributes()["data"]
+descope_client.mgmt.user.delete_family_scoped_custom_attributes(["nickname"])
+
+# Create a user straight into a family. family_associations is also accepted by
+# create_test_user, invite, update, patch and on UserObj for batch operations.
+descope_client.mgmt.user.create(
+    login_id="guardian@example.com",
+    email="guardian@example.com",
+    family_associations=[
+        AssociatedFamily("my-family-id", ["Family Admin"], {"nickname": "Mom"}),
+    ],
+)
+
+# Add a user to families. For a family the user already belongs to, given roles and
+# family-scoped attributes are merged, and omitting them leaves the existing values unchanged.
+descope_client.mgmt.user.add_families(
+    login_id="guardian@example.com",
+    family_associations=[AssociatedFamily("my-family-id", family_scoped_attributes={"nickname": "Mommy"})],
+)
+
+# Remove a user from families
+descope_client.mgmt.user.remove_families(login_id="guardian@example.com", family_ids=["my-family-id"])
+
+# Search users by family, optionally only dependents
+users = descope_client.mgmt.user.search_all(family_ids=["my-family-id"], dependent=True)["users"]
+```
+
+User responses include `dependent` (whether the user is a family dependent) and `userFamilies`, a list of
+`{"familyId", "roleNames", "permissions", "familyScopedAttributes"}` entries.
+
+A dependent is a user with no login credentials of their own, managed by the family's members. Family members
+holding the "Family Impersonate Dependents" permission in the family can impersonate its dependents:
+
+```Python
+# Create a dependent. The login ID is derived from the name when omitted - the email and
+# phone are never used as the login ID, since a dependent may share them with their guardian.
+dependent = descope_client.mgmt.family.create_dependent(
+    family_id="my-family-id",
+    name="Demo Kid",
+    family_scoped_attributes={"nickname": "Kiddo"},
+)["user"]
+
+# Impersonate the dependent, optionally scoping the session to the dependent's family
+jwt = descope_client.mgmt.family.impersonate_dependent(
+    impersonator_user_id_or_login_id="guardian@example.com",
+    dependent_login_id=dependent["loginIds"][0],
+    selected_family="my-family-id",
+)
+
+# Stop impersonating and return to the family member's own session
+jwt = descope_client.mgmt.family.stop_impersonation(jwt)
+
+# Delete a dependent. The family is inferred from the dependent. Regular family members
+# are removed with user.remove_families instead.
+descope_client.mgmt.family.delete_dependent(user_id=dependent["userId"])
+```
+
+For a complete end-to-end example, see [samples/management/family_sample_app.py](https://github.com/descope/python-sdk/blob/main/samples/management/family_sample_app.py).
 
 ### Manage Access Keys
 
@@ -872,9 +1050,7 @@ Exchange the access key and provide optional access key login options:
 
 ```python
 loc = AccessKeyLoginOptions(custom_claims={"k1": "v1"})
-jwt_response = descope_client.exchange_access_key(
-  access_key="accessKey", login_options=loc
-)
+jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
 ```
 
 ### Manage SSO Setting
@@ -892,83 +1068,132 @@ from descope import (
     SSOSAMLSettings,
     AttributeMapping,
     RoleMapping,
-    SSOSAMLSettingsByMetadata
+    SSOSAMLSettingsByMetadata,
+    FGAGroupMappingRelation,
 )
 
 # You can Configure SSO SAML settings for a tenant manually.
 settings = SSOSAMLSettings(
-	idp_url="https://dummy.com/saml",
-	idp_entity_id="entity1234",
-	idp_cert="my certificate",
-	attribute_mapping=AttributeMapping(
-		name="name",
-		given_name="givenName",
-		middle_name="middleName",
-		family_name="familyName",
-		picture="picture",
-		email="email",
-		phone_number="phoneNumber",
-		group="groups"
-	),
-	role_mappings=[RoleMapping(groups=["grp1"], role="rl1")],
+    idp_url="https://dummy.com/saml",
+    idp_entity_id="entity1234",
+    idp_cert="my certificate",
+    attribute_mapping=AttributeMapping(
+        name="name",
+        given_name="givenName",
+        middle_name="middleName",
+        family_name="familyName",
+        picture="picture",
+        email="email",
+        phone_number="phoneNumber",
+        group="groups",
+    ),
+    role_mappings=[RoleMapping(groups=["grp1"], role="rl1")],
 )
 descope_client.mgmt.sso.configure_saml_settings(
-	tenant_id, # Which tenant this configuration is for
-	settings, # The SAML settings
-	redirect_url="https://your.domain.com", # Global redirection after successful authentication
-    domains=["tenant-users.com"] # Users authentication with these domains will be logged in to this tenant
+    tenant_id,  # Which tenant this configuration is for
+    settings,  # The SAML settings
+    redirect_url="https://your.domain.com",  # Global redirection after successful authentication
+    domains=["tenant-users.com"],  # Users authentication with these domains will be logged in to this tenant
 )
 
 # You can Configure SSO SAML settings for a tenant by fetching them from an IDP metadata URL.
 settings = SSOSAMLSettingsByMetadata(
-	idp_metadata_url="https://dummy.com/metadata",
-	attribute_mapping=AttributeMapping(
-		name="myName",
-		given_name="givenName",
-		middle_name="middleName",
-		family_name="familyName",
-		picture="picture",
-		email="email",
-		phone_number="phoneNumber",
-		group="groups"
-	),
-	role_mappings=[RoleMapping(groups=["grp1"], role="rl1")],
+    idp_metadata_url="https://dummy.com/metadata",
+    attribute_mapping=AttributeMapping(
+        name="myName",
+        given_name="givenName",
+        middle_name="middleName",
+        family_name="familyName",
+        picture="picture",
+        email="email",
+        phone_number="phoneNumber",
+        group="groups",
+    ),
+    role_mappings=[RoleMapping(groups=["grp1"], role="rl1")],
 )
 descope_client.mgmt.sso.configure_saml_settings_by_metadata(
-	tenant_id, # Which tenant this configuration is for
-	settings,  # The SAML settings
-	redirect_url="https://your.domain.com", # Global redirection after successful authentication
-    domains=["tenant-users.com"] # Users authentication with these domains will be logged in to this tenant
+    tenant_id,  # Which tenant this configuration is for
+    settings,  # The SAML settings
+    redirect_url="https://your.domain.com",  # Global redirection after successful authentication
+    domains=["tenant-users.com"],  # Users authentication with these domains will be logged in to this tenant
+)
+
+# default_fga_relations grants FGA relations to every user who logs in through this SSO configuration when no FGA
+# group mapping applies. It works the same on SSOSAMLSettingsByMetadata, SSOOIDCSettings and XAASettings.
+# None keeps the stored relations; an empty list clears them.
+settings = SSOSAMLSettings(
+    idp_url="https://dummy.com",
+    idp_entity_id="my-idp-entity-id",
+    idp_cert="my-idp-certificate",
+    default_fga_relations=[FGAGroupMappingRelation(resource="doc-1", relation_definition="viewer", namespace="doc")],
+)
+
+# Descope signs the SAML AuthnRequest it sends to the IdP. A few IdPs reject a signed request because
+# their trusted provider entry holds no signing certificate for Descope - pass disable_sign_request
+# (available on both settings classes above) to send the request unsigned for that configuration only.
+settings = SSOSAMLSettings(
+    idp_url="https://dummy.com",
+    idp_entity_id="my-idp-entity-id",
+    idp_cert="my-idp-certificate",
+    disable_sign_request=True,
+)
+
+# A SAML assertion's audience must match the configuration's SP entity ID. For an IdP that sends a different audience
+# and cannot be changed, list the extra values it may send in accepted_audiences (both settings classes above take it).
+# Values match exactly (surrounding whitespace ignored), and "" accepts an empty audience. Up to 20 values.
+# Omitted (None) keeps the stored values, a list replaces them, and an empty list clears them.
+# load_settings returns them under "saml" as "acceptedAudiences".
+settings = SSOSAMLSettingsByMetadata(
+    idp_metadata_url="https://dummy.com/metadata",
+    accepted_audiences=["https://idp-sends-this-audience.com"],
+)
+
+# SAML Single Logout (SLO), off by default, lets a logout with sso_logout=True log the user out at the IdP too
+# (see Logging Out). Both settings classes above take it. Omitted (None) keeps the stored value.
+# load_settings returns it under "saml", along with "spSingleLogoutUrl": Descope's single logout URL to set in the IdP.
+settings = SSOSAMLSettingsByMetadata(
+    idp_metadata_url="https://dummy.com/metadata",
+    single_logout_enabled=True,
+    idp_single_logout_url="https://dummy.com/slo",  # Optional, the IdP's SingleLogoutService URL. Empty string: from the IdP metadata
 )
 
 # You can Configure SSO OIDC settings for a tenant manually.
 settings = SSOOIDCSettings(
-	name="myProvider",
-	client_id="myId",
-	client_secret="secret",
+    name="myProvider",
+    client_id="myId",
+    client_secret="secret",
     redirect_url="https://your.domain.com",
-	auth_url="https://dummy.com/auth",
-	token_url="https://dummy.com/token",
-	user_data_url="https://dummy.com/userInfo",
-	scope=["openid", "profile", "email"],
-	attribute_mapping=OIDCAttributeMapping(
-		login_id="subject",
-		name="name",
-		given_name="givenName",
-		middle_name="middleName",
-		family_name="familyName",
-		email="email",
-		verified_email="verifiedEmail",
-		username="username",
-		phone_number="phoneNumber",
-		verified_phone="verifiedPhone",
-		picture="picture"
-	)
+    auth_url="https://dummy.com/auth",
+    token_url="https://dummy.com/token",
+    user_data_url="https://dummy.com/userInfo",
+    scope=["openid", "profile", "email"],
+    attribute_mapping=OIDCAttributeMapping(
+        login_id="subject",
+        name="name",
+        given_name="givenName",
+        middle_name="middleName",
+        family_name="familyName",
+        email="email",
+        verified_email="verifiedEmail",
+        username="username",
+        phone_number="phoneNumber",
+        verified_phone="verifiedPhone",
+        picture="picture",
+    ),
+    use_pkce=True,  # Optional, send a PKCE code challenge to the IdP; omit (None) to keep the stored value
 )
 descope_client.mgmt.sso.configure_oidc_settings(
-	tenant_id, # Which tenant this configuration is for
-	settings, # The OIDC provider settings
-    domains=["tenant-users.com"] # Users authentication with these domains will be logged in to this tenant
+    tenant_id,  # Which tenant this configuration is for
+    settings,  # The OIDC provider settings
+    domains=["tenant-users.com"],  # Users authentication with these domains will be logged in to this tenant
+)
+
+# You can disable an SSO configuration without deleting it, and enable it again later.
+# Its settings, mappings and domains are kept, so re-enabling needs no payload.
+descope_client.mgmt.sso.configure_auth_type(
+    tenant_id,  # Which tenant the configuration belongs to
+    "none",  # "none" disables it; "saml" or "oidc" enable it on that protocol
+    sso_id="my-sso-id",  # Optional, omit for the tenant's default SSO configuration
 )
 
 # DEPRECATED (use load_settings(..) function instead)
@@ -978,29 +1203,29 @@ sso_settings_res = descope_client.mgmt.sso.get_settings("tenant-id")
 # DEPRECATED (use configure_saml_settings(..) function instead)
 # You can configure SSO settings manually by setting the required fields directly
 descope_client.mgmt.sso.configure(
-    tenant_id, # Which tenant this configuration is for
+    tenant_id,  # Which tenant this configuration is for
     idp_url="https://idp.com",
     entity_id="my-idp-entity-id",
     idp_cert="<your-cert-here>",
-    redirect_url="https://your.domain.com", # Global redirection after successful authentication
-    domains=["tenant-users.com"] # Users authentication with these domains will be logged in to this tenant
+    redirect_url="https://your.domain.com",  # Global redirection after successful authentication
+    domains=["tenant-users.com"],  # Users authentication with these domains will be logged in to this tenant
 )
 
 # DEPRECATED (use configure_saml_settings_by_metadata(..) function instead)
 # Alternatively, configure using an SSO metadata URL
 descope_client.mgmt.sso.configure_via_metadata(
-    tenant_id, # Which tenant this configuration is for
+    tenant_id,  # Which tenant this configuration is for
     idp_metadata_url="https://idp.com/my-idp-metadata",
-    redirect_url="", # Redirect URL will have to be provided in every authentication call
-    domains=None # Remove the current domains configuration if a value was previously set
+    redirect_url="",  # Redirect URL will have to be provided in every authentication call
+    domains=None,  # Remove the current domains configuration if a value was previously set
 )
 
 # DEPRECATED (use configure_saml_settings() or configure_saml_settings_by_metadata(..) functions instead)
 # Map IDP groups to Descope roles, or map user attributes.
 # This function overrides any previous mapping (even when empty). Use carefully.
 descope_client.mgmt.sso.mapping(
-    tenant_id, # Which tenant this mapping is for
-    role_mappings = [RoleMapping(["IDP_ADMIN"], "Tenant Admin")],
+    tenant_id,  # Which tenant this mapping is for
+    role_mappings=[RoleMapping(["IDP_ADMIN"], "Tenant Admin")],
     attribute_mapping=AttributeMapping(name="IDP_NAME", phone_number="IDP_PHONE"),
 )
 ```
@@ -1102,10 +1327,22 @@ descope_client.mgmt.role.update_batch(
 
 # Delete a batch of roles in a single atomic transaction. This action is irreversible. Use carefully.
 descope_client.mgmt.role.delete_batch(
+    roles=["Role 1", "Role 2"],
+    tenant_id="<tenant_id>",  # Optional, the tenant the roles belong to
+)
+
+# Role objects are also accepted, as long as they all belong to the same tenant.
+descope_client.mgmt.role.delete_batch(
     roles=[
         {"name": "Role 1"},
         {"name": "Role 2", "tenantId": "<tenant_id>"},
     ]
+)
+
+# Roles can also be deleted in a batch by their IDs.
+descope_client.mgmt.role.delete_batch_by_ids(
+    role_ids=["<role_id_1>", "<role_id_2>"],
+    tenant_id="<tenant_id>",  # Optional, the tenant the roles belong to
 )
 
 # Role deletion cannot be undone. Use carefully.
@@ -1228,6 +1465,14 @@ groups_resp = descope_client.mgmt.group.load_all_groups(
     tenant_id="tenant-id",
 )
 
+# Load only the groups that came from a specific SSO configuration (each returned group
+# carries an "ssoId" field identifying its origin; use "default_ssoid" for the tenant's
+# default SSO configuration)
+groups_resp = descope_client.mgmt.group.load_all_groups(
+    tenant_id="tenant-id",
+    sso_id="sso-config-id",
+)
+
 # Load all groups for the given user IDs (can be found in the user's JWT)
 groups_resp = descope_client.mgmt.group.load_all_groups_for_members(
     tenant_id="tenant-id",
@@ -1257,35 +1502,26 @@ You can add custom claims to a valid JWT.
 ```python
 updated_jwt = descope_client.mgmt.jwt.update_jwt(
     jwt="original-jwt",
-    custom_claims={
-        "custom-key1": "custom-value1",
-        "custom-key2": "custom-value2"
-    },
+    custom_claims={"custom-key1": "custom-value1", "custom-key2": "custom-value2"},
 )
 ```
 
 Generate a JWT for a user, simulating a signin request.
 
 ```python
-jwt_response = descope_client.mgmt.jwt.sign_in(
-    login_id="dummy"
-)
+jwt_response = descope_client.mgmt.jwt.sign_in(login_id="dummy")
 ```
 
 Generate a JWT for a user, simulating a signup request.
 
 ```python
-jwt_response = descope_client.mgmt.jwt.sign_up(
-    login_id="dummy"
-)
+jwt_response = descope_client.mgmt.jwt.sign_up(login_id="dummy")
 ```
 
 Generate a JWT for a user, simulating a signup or in request.
 
 ```python
-jwt_response = descope_client.mgmt.jwt.sign_up_or_in(
-    login_id="dummy"
-)
+jwt_response = descope_client.mgmt.jwt.sign_up_or_in(login_id="dummy")
 ```
 
 ### Impersonate
@@ -1299,8 +1535,8 @@ refresh_jwt = descope_client.mgmt.jwt.impersonate(
     impersonator_id="<Login ID impersonator>",
     login_id="<Login ID of impersonated person>",
     validate_consent=True,
-    custom_claims={"key1":"value1"},
-    tenant_id="<One of the tenants the impersonated user belongs to>"
+    custom_claims={"key1": "value1"},
+    tenant_id="<One of the tenants the impersonated user belongs to>",
 )
 ```
 
@@ -1315,7 +1551,7 @@ Embedded links can be created to directly receive a verifiable token without sen
 This token can then be verified using the magic link 'verify' function, either directly or through a flow.
 
 ```python
-token = descope_client.mgmt.user.generate_embedded_link("desmond@descope.com", {"key1":"value1"}, 120)
+token = descope_client.mgmt.user.generate_embedded_link("desmond@descope.com", {"key1": "value1"}, 120)
 ```
 
 ### Audit
@@ -1325,10 +1561,7 @@ Below are some examples. For a full list of available search criteria options, s
 
 ```python
 # Full text search on last 10 days
-audits = descope_client.mgmt.audit.search(
-    text="some-text",
-    from_ts=datetime.now(timezone.utc)-timedelta(days=10)
-)
+audits = descope_client.mgmt.audit.search(text="some-text", from_ts=datetime.now(timezone.utc) - timedelta(days=10))
 # Search successful logins in the last 30 days
 audits = descope_client.mgmt.audit.search(actions=["LoginSucceed"])
 ```
@@ -1477,6 +1710,9 @@ descope_client.mgmt.sso_application.create_oidc_application(
     name="My First sso app",
 	login_page_url="http://dummy.com",
 	id="my-custom-id", # This is optional.
+	client_type="confidential", # "confidential" or "public". If omitted, the account's default is used.
+	back_channel_logout_url="https://dummy.com/backchannel-logout", # Optional
+	notify_on_force_logout=True, # Optional: send the app's back-channel logout URL a logout token when the user is force logged out.
 )
 
 # Create SAML SSO application
@@ -1489,6 +1725,12 @@ descope_client.mgmt.sso_application.create_saml_application(
 	default_relay_state="relayState",
 	force_authentication=False,
 	logout_redirect_url="http://dummy.com/logout",
+	# Optional SAML Single Logout (SLO): the SP can log the user out with a signed LogoutRequest,
+	# and it is sent one when a logout reaches the user's applications
+	single_logout_enabled=True,
+	single_logout_propagation="allApps", # "none" (default) or "allApps"
+	single_logout_scope="session", # "session" or "allSessions"
+	notify_on_force_logout=True, # also send it a LogoutRequest on a force logout (requires the "soap" binding)
 )
 
 # Update OIDC SSO application
@@ -1497,6 +1739,8 @@ descope_client.mgmt.sso_application.update_oidc_application(
     id="my-custom-id",
     name="My First sso app",
     login_page_url="http://dummy.com",
+    client_type="confidential", # Update overrides all fields, so pass the app's current client type.
+    back_channel_logout_url="https://dummy.com/backchannel-logout", # An update without it clears it.
 )
 
 # Update SAML SSO application
@@ -1575,11 +1819,24 @@ full_app = descope_client.mgmt.outbound_application.create_application(
     callback_domain="myapp.com",
     pkce=True,  # Enable PKCE
     access_type=AccessType.OFFLINE,  # Request refresh tokens
-    prompt=prompts
+    prompt=prompts,
+)
+
+# Create an outbound application that uses Dynamic Client Registration (DCR) instead.
+# DCR registration only happens on create: the provider issues its own client_id/client_secret
+# and overwrites authorization_url, token_url, revocation_url, pkce and default_scopes with its
+# response, so don't set those fields when use_dcr is True.
+dcr_app = descope_client.mgmt.outbound_application.create_application(
+    name="My DCR App",
+    description="An outbound application registered via Dynamic Client Registration",
+    use_dcr=True,
+    dcr_url="https://auth.example.com/register",
 )
 
 # Update an outbound application with all parameters
 # Update will override all fields as is. Use carefully.
+# Update never performs DCR registration - it only runs on create. useDcr/dcrUrl are always sent,
+# so an update that omits them turns DCR off; pass back the app's current use_dcr/dcr_url to keep it on.
 descope_client.mgmt.outbound_application.update_application(
     id="my-app-id",
     name="my updated app",
@@ -1598,7 +1855,7 @@ descope_client.mgmt.outbound_application.update_application(
     callback_domain="myapp.com",
     pkce=True,
     access_type=AccessType.OFFLINE,
-    prompt=[PromptType.LOGIN, PromptType.CONSENT, PromptType.SELECT_ACCOUNT]
+    prompt=[PromptType.LOGIN, PromptType.CONSENT, PromptType.SELECT_ACCOUNT],
 )
 
 # Delete an outbound application by id
@@ -1694,38 +1951,38 @@ Fetch outbound application tokens using an inbound application token that includ
 ```python
 # Fetch user token with specific scopes
 user_token = descope_client.mgmt.outbound_application_by_token.fetch_token_by_scopes(
-	"inbound-app-token",
+    "inbound-app-token",
     "my-app-id",
     "user-id",
     ["read", "write"],
     {"refreshToken": True},  # Optional
-    "tenant-id"  # Optional
+    "tenant-id",  # Optional
 )
 
 # Fetch latest user token
 latest_user_token = descope_client.mgmt.outbound_application_by_token.fetch_token(
-	"inbound-app-token",
+    "inbound-app-token",
     "my-app-id",
     "user-id",
     "tenant-id",  # Optional
-    {"forceRefresh": True}  # Optional
+    {"forceRefresh": True},  # Optional
 )
 
 # Fetch tenant token with specific scopes
 tenant_token = descope_client.mgmt.outbound_application_by_token.fetch_tenant_token_by_scopes(
-	"inbound-app-token",
+    "inbound-app-token",
     "my-app-id",
     "tenant-id",
     ["read", "write"],
-    {"refreshToken": True}  # Optional
+    {"refreshToken": True},  # Optional
 )
 
 # Fetch latest tenant token
 latest_tenant_token = descope_client.mgmt.outbound_application_by_token.fetch_tenant_token(
-	"inbound-app-token",
+    "inbound-app-token",
     "my-app-id",
     "tenant-id",
-    {"forceRefresh": True}  # Optional
+    {"forceRefresh": True},  # Optional
 )
 ```
 
@@ -1742,6 +1999,7 @@ resp = descope_client.mgmt.third_party_application.create(
     approved_callback_urls=["https://my-app.com/callback"],  # Optional
     permissions_scopes=[{"name": "read", "description": "Read access", "values": ["roleA"]}],  # Optional
     force_pkce=True,  # Optional
+    client_type="confidential",  # "confidential" or "public". If omitted, the account's default is used.
 )
 app_id = resp["id"]
 
@@ -1750,6 +2008,7 @@ descope_client.mgmt.third_party_application.update(
     id=app_id,
     name="my-app",
     login_page_url="https://my-app.com/login",
+    client_type="confidential",  # Update overrides all fields, so pass the app's current client type.
 )
 
 # Patch only the provided fields
@@ -1763,6 +2022,16 @@ all_apps = descope_client.mgmt.third_party_application.load_all()
 new_secret = descope_client.mgmt.third_party_application.rotate_secret(app_id)
 secret = descope_client.mgmt.third_party_application.get_secret(app_id)
 
+# Create a user consent, e.g. to migrate consents users already granted in another system.
+# Scopes are merged into the user's existing consent for the same application and tenant.
+consent = descope_client.mgmt.third_party_application.create_consent(
+    app_id=app_id,
+    user_id="user-id",
+    scopes=["openid", "read"],  # Must include the application's mandatory scopes
+    tenant_id="tenant-id",  # Optional, the user must be a member of the tenant
+    expire_time=1767225600,  # Optional, seconds since the epoch. 0 (default) means never expires
+)["consent"]
+
 # Search and delete user consents
 consents = descope_client.mgmt.third_party_application.search_consents(app_id=app_id, limit=10)
 descope_client.mgmt.third_party_application.delete_consents(app_id=app_id, user_ids=["u1"])
@@ -1772,6 +2041,54 @@ descope_client.mgmt.third_party_application.delete_tenant_consents("tenant-id")
 descope_client.mgmt.third_party_application.delete(app_id)
 descope_client.mgmt.third_party_application.delete_batch([app_id])
 ```
+
+### Manage Cross-App Access (XAA / ID-JAG)
+
+Cross-App Access (XAA), built on the OAuth identity-assertion authorization grant (ID-JAG), lets a tenant trust external OIDC issuers so a token minted by a trusted issuer can be exchanged for a Descope token (the RFC 7523 `jwt-bearer` grant). XAA trust is configured **per SSO configuration** of a tenant through the SSO management API, addressed by its `sso_id` (omit it, or pass an empty string, for the tenant's default SSO configuration). The trusted issuers are set together with the config-level shared group/role mapping. The exported `XAASettings`, `XAAJWTBearerSettings`, and `XAAIssuerSettings` classes describe the write payload; the same shape is returned by the dedicated Load XAA settings API (`load_xaa_settings` / `load_all_xaa_settings`), not on tenant load.
+
+```python
+from descope import AttributeMapping, RoleMapping, XAAIssuerSettings, XAAJWTBearerSettings, XAASettings
+
+# Configure XAA trust for a single SSO configuration ('' / omit sso_id = the default SSO configuration).
+descope_client.mgmt.sso.configure_xaa_settings(
+    "my-tenant-id",
+    XAASettings(
+        enabled=True,
+        settings=XAAJWTBearerSettings(
+            issuers={
+                # Key is the trusted issuer URL.
+                "https://issuer.example.com": XAAIssuerSettings(
+                    jwks_uri="https://issuer.example.com/.well-known/jwks.json",
+                    sign_algorithm="RS256",
+                    user_info_uri="https://issuer.example.com/userinfo",
+                    external_id_field_name="sub",  # assertion claim used as the login id
+                    jit_disabled=False,  # JIT provisioning on
+                    attribute_mapping=AttributeMapping(
+                        email="email",
+                        name="name",
+                        group="groups",  # assertion claim that carries the user's groups
+                    ),
+                ),
+            },
+        ),
+        # Config-level shared group/role mapping (shared across SAML / OIDC / SCIM / XAA for this sso_id).
+        role_mappings=[RoleMapping(groups=["admins"], role_name="Tenant Admin")],
+        default_sso_roles=["Member"],
+    ),
+    sso_id="",  # optional; omit for the default SSO configuration
+)
+
+# Load the XAA settings for a single SSO configuration.
+xaa = descope_client.mgmt.sso.load_xaa_settings("my-tenant-id", "")
+
+# Load the XAA settings for every SSO configuration of the tenant.
+all_xaa = descope_client.mgmt.sso.load_all_xaa_settings("my-tenant-id")
+
+# Delete the XAA settings of a single SSO configuration.
+descope_client.mgmt.sso.delete_xaa_settings("my-tenant-id", "")
+```
+
+> Group-to-role mapping is **not** configured per issuer. `role_mappings`, `default_sso_roles`, and `fga_mappings` passed to `configure_xaa_settings` are the config-level shared mapping: the same mapping is shared across SAML / OIDC / SCIM / XAA for that `sso_id`. Each issuer only maps the assertion's groups claim (via `attribute_mapping.group`); how those group names resolve to roles is defined once, per SSO configuration. On load, this shared mapping is returned as `groupsMapping` (role references by id and name), mirroring the SAML settings load shape.
 
 ### Manage Lists
 
@@ -1808,6 +2125,9 @@ is_blocked = descope_client.mgmt.list.check_ip(list_id, "10.0.0.1")
 descope_client.mgmt.list.add_texts(list_id, ["spam@example.com"])
 descope_client.mgmt.list.remove_texts(list_id, ["spam@example.com"])
 has_text = descope_client.mgmt.list.check_text(list_id, "spam@example.com")
+# Check up to 100 texts in one call: True if any exists, or only if all exist with match_all=True
+has_any = descope_client.mgmt.list.check_texts(list_id, ["spam@example.com", "+15555555555"])
+has_all = descope_client.mgmt.list.check_texts(list_id, ["spam@example.com", "+15555555555"], match_all=True)
 
 # Clear all entries
 descope_client.mgmt.list.clear(list_id)
@@ -1981,13 +2301,33 @@ for key in keys:
     # Do something
 
 # Update a management key
-# IMPORTANT: All parameters will override existing values. Use carefully.
+# IMPORTANT: All parameters will override existing values, except rebac. Use carefully.
 update_resp = descope_client.mgmt.management_key.update(
     id="key-id",
     name="Updated Key Name",
     description="Updated description",
     permitted_ips=["10.0.0.2"],
     status=MgmtKeyStatus.ACTIVE,  # Can be ACTIVE or INACTIVE
+)
+updated_key = update_resp["key"]
+
+# Update a management key's roles
+# The optional rebac parameter replaces the key's current roles without rotating its secret.
+# When rebac is omitted, the key keeps its current roles.
+update_resp = descope_client.mgmt.management_key.update(
+    id="key-id",
+    name="Updated Key Name",
+    description="Updated description",
+    permitted_ips=["10.0.0.2"],
+    status=MgmtKeyStatus.ACTIVE,
+    rebac=MgmtKeyReBac(
+        project_roles=[
+            MgmtKeyProjectRole(
+                project_ids=["project-id-1"],
+                roles=["read-only"]
+            )
+        ],
+    ),
 )
 updated_key = update_resp["key"]
 

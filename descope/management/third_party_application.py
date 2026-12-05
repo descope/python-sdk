@@ -19,6 +19,8 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes: Optional[Dict[str, Any]] = None,
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
+        client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ) -> dict:
         """
         Create a new third party application with the given parameters.
@@ -38,6 +40,14 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes (Dict[str, Any]): Optional custom attributes.
         force_pkce (bool): Optional flag to require PKCE on the authorization-code flow.
         default_audience (str): Optional default aud of issued tokens: "projectId", "clientId", or "" (both).
+        client_type (str): Optional OAuth client type, "confidential" or "public". If omitted, the account's
+            default client type is used; the created app's client type shows which one it got.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings: a management flow that runs before
+            an access token is issued for the app, and can add claims, remove claims, or reject the request.
+            Dict with keys 'flowId' (str, management flow ID, empty string removes the hook), 'grants'
+            (List[str], grants that run the flow: "client_credentials", "token_exchange", "jwt_bearer",
+            "refresh_token"; required when 'flowId' is set), 'timeoutMs' (int, 0 means the default 2000, max 5000)
+            and 'failOpen' (bool, issue the token without the hook's changes if the flow fails or times out).
 
         Return value (dict):
         Return dict in the format
@@ -59,6 +69,8 @@ class ThirdPartyApplication(HTTPBase):
             custom_attributes=custom_attributes,
             force_pkce=force_pkce,
             default_audience=default_audience,
+            client_type=client_type,
+            token_hook_settings=token_hook_settings,
         )
         response = self._http.post(MgmtV1.thirdparty_application_create_path, body=body)
         return response.json()
@@ -77,6 +89,8 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes: Optional[Dict[str, Any]] = None,
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
+        client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ):
         """
         Update an existing third party application with the given parameters.
@@ -96,6 +110,9 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes (Dict[str, Any]): Optional custom attributes.
         force_pkce (bool): Optional flag to require PKCE on the authorization-code flow.
         default_audience (str): Optional default aud of issued tokens.
+        client_type (str): Optional OAuth client type, "confidential" or "public". Update overrides all fields,
+            so pass the app's current client type.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings, see create.
 
         Raise:
         AuthException: raised if update operation fails
@@ -113,6 +130,8 @@ class ThirdPartyApplication(HTTPBase):
             custom_attributes=custom_attributes,
             force_pkce=force_pkce,
             default_audience=default_audience,
+            client_type=client_type,
+            token_hook_settings=token_hook_settings,
         )
         self._http.post(MgmtV1.thirdparty_application_update_path, body=body)
 
@@ -130,6 +149,8 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes: Optional[Dict[str, Any]] = None,
         force_pkce: Optional[bool] = None,
         default_audience: Optional[str] = None,
+        client_type: Optional[str] = None,
+        token_hook_settings: Optional[Dict[str, Any]] = None,
     ):
         """
         Patch an existing third party application with the given parameters.
@@ -148,6 +169,9 @@ class ThirdPartyApplication(HTTPBase):
         custom_attributes (Dict[str, Any]): Optional custom attributes.
         force_pkce (bool): Optional flag to require PKCE on the authorization-code flow.
         default_audience (str): Optional default aud of issued tokens.
+        client_type (str): Optional OAuth client type, "confidential" or "public". Left unchanged when omitted.
+        token_hook_settings (Dict[str, Any]): Optional token hook settings, see create. Left unchanged when
+            omitted, an empty 'flowId' removes the hook.
 
         Raise:
         AuthException: raised if patch operation fails
@@ -175,6 +199,10 @@ class ThirdPartyApplication(HTTPBase):
             body["forcePkce"] = force_pkce
         if default_audience is not None:
             body["defaultAudience"] = default_audience
+        if client_type is not None:
+            body["clientType"] = client_type
+        if token_hook_settings is not None:
+            body["tokenHookSettings"] = token_hook_settings
         self._http.post(MgmtV1.thirdparty_application_patch_path, body=body)
 
     def delete(self, id: str):
@@ -271,6 +299,47 @@ class ThirdPartyApplication(HTTPBase):
         AuthException: raised if get operation fails
         """
         response = self._http.get(MgmtV1.thirdparty_application_secret_path, params={"id": id})
+        return response.json()
+
+    def create_consent(
+        self,
+        app_id: str,
+        user_id: str,
+        scopes: List[str],
+        tenant_id: Optional[str] = None,
+        expire_time: Optional[int] = None,
+    ) -> dict:
+        """
+        Create a user consent for a third party application, e.g. to migrate consents a user
+        already granted in another system so the user is not asked to consent again.
+        The scopes are merged into the user's existing consent for the same application and tenant.
+        Consents of agentic applications cannot be created.
+
+        Args:
+        app_id (str): The third party application ID.
+        user_id (str): The ID of the user who granted the consent.
+        scopes (List[str]): The consented scopes. Each scope must be defined by the application,
+            and the application's mandatory scopes must be included (all of its scopes when it
+            does not allow partial scopes).
+        tenant_id (str): Optional tenant the consent is bound to. The user must be a member of this tenant.
+        expire_time (int): Optional expiration time of the consent, in seconds since the epoch.
+            0 means the consent never expires.
+
+        Return value (dict):
+        Return dict in the format
+             {"consent": {"id": "", "appId": "", "userId": "", "scopes": [], "grantedBy": "",
+                          "createdTime": 0, "tenantId": "", "ExpireTime": 0, ...}}
+        Containing the created (or merged) consent.
+
+        Raise:
+        AuthException: raised if creation operation fails
+        """
+        body: Dict[str, Any] = {"appId": app_id, "userId": user_id, "scopes": scopes}
+        if tenant_id is not None:
+            body["tenantId"] = tenant_id
+        if expire_time is not None:
+            body["expireTime"] = expire_time
+        response = self._http.post(MgmtV1.thirdparty_consents_create_path, body=body)
         return response.json()
 
     def delete_consents(

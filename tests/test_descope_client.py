@@ -95,6 +95,8 @@ class TestDescopeClient:
         with pytest.raises(AuthException):
             _ = descope_client.mgmt.tenant
         with pytest.raises(AuthException):
+            _ = descope_client.mgmt.family
+        with pytest.raises(AuthException):
             _ = descope_client.mgmt.sso_application
         with pytest.raises(AuthException):
             _ = descope_client.mgmt.user
@@ -150,6 +152,43 @@ class TestDescopeClient:
 
         with descope_client.mock_post(make_response(status=200)):
             assert await descope_client.invoke(descope_client.logout_all("")) is not None
+
+    @pytest.mark.parametrize("method, path", [("logout", "logout_path"), ("logout_all", "logout_all_path")])
+    async def test_logout_sso_logout(self, descope_client, method, path):
+        logout = getattr(descope_client, method)
+        url = f"{common.DEFAULT_BASE_URL}{getattr(EndpointsV1, path)}"
+        headers = {
+            **common.default_headers,
+            "Authorization": f"Bearer {PROJECT_ID}:rt",
+            "x-descope-project-id": PROJECT_ID,
+        }
+
+        # Without the SSO logout options the body stays empty, as before
+        with descope_client.mock_post(make_response()) as mock_post:
+            await descope_client.invoke(logout("rt"))
+        assert_http_called(
+            mock_post, descope_client.mode, url, headers=headers, json={}, follow_redirects=False, params=None
+        )
+
+        # With them, the response carries the URL to send the browser to
+        data = {"ssoLogoutUrl": "https://idp.com/slo?SAMLRequest=abc"}
+        with descope_client.mock_post(make_response(data)) as mock_post:
+            res = await descope_client.invoke(logout("rt", sso_logout=True, redirect_url="https://app.com/bye"))
+        assert res.json()["ssoLogoutUrl"] == "https://idp.com/slo?SAMLRequest=abc"
+        assert_http_called(
+            mock_post,
+            descope_client.mode,
+            url,
+            headers=headers,
+            json={"ssoLogout": True, "redirectUrl": "https://app.com/bye"},
+            follow_redirects=False,
+            params=None,
+        )
+
+        # redirect_url is optional: the SSO configuration's redirect URL is used then
+        with descope_client.mock_post(make_response()) as mock_post:
+            await descope_client.invoke(logout("rt", sso_logout=True))
+        assert mock_post.call_args.kwargs["json"] == {"ssoLogout": True}
 
     async def test_me(self, descope_client):
         with pytest.raises(AuthException):
@@ -299,7 +338,7 @@ class TestDescopeClient:
         # Client with P2Cu key preloaded
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT)
         dummy_refresh_token = "refresh"
-        valid_jwt_token = VALID_REFRESH_TOKEN  # far-future DSR token, P2Cu kid
+        valid_jwt_token = VALID_SESSION_TOKEN  # far-future DS token, P2Cu kid
 
         # Valid token validates locally — no network needed
         await client.invoke(client.validate_session(valid_jwt_token))
@@ -839,3 +878,123 @@ class TestDescopeClient:
         assert last_resp["user"]["id"] == "u1"
         assert last_resp.headers.get("cf-ray") == "mgmt-ray-123"
         assert last_resp.status_code == 200
+
+    async def test_auth_and_mgmt_share_one_last_response_store(self, client_factory):
+        """The auth and mgmt clients must hold the same store object, not two equal ones.
+
+        This is the invariant that makes `get_last_response()` a single read. The
+        ordering tests cannot catch a re-split on their own: once both clients write
+        to one store, reading either of them returns the same response, so a stale
+        `mgmt_resp or auth_resp` still looks correct. Pin the identity instead.
+        """
+        client = client_factory.make(
+            PROJECT_ID,
+            public_key=PUBLIC_KEY_DICT,
+            management_key="test-mgmt-key",
+            verbose=True,
+        )
+        raw = client._raw
+        if client_factory.mode == "sync":
+            auth_store = raw._auth_http_client.last_response_store
+            mgmt_store = raw._mgmt_http_client.last_response_store
+        else:
+            auth_store = raw._auth_http.last_response_store
+            mgmt_store = raw._mgmt_http.last_response_store
+
+        assert auth_store is mgmt_store
+        assert raw._last_response_store is auth_store
+        assert raw._mgmt._outbound_application_by_token._http.last_response_store is auth_store
+
+    async def test_verbose_mode_returns_most_recent_across_mgmt_then_auth(self, client_factory):
+        """A mgmt call followed by an auth call must return the auth response, not the mgmt one."""
+        mgmt_response = mock.Mock()
+        mgmt_response.is_success = True
+        mgmt_response.json.return_value = {"user": {"id": "u1"}}
+        mgmt_response.headers = {"cf-ray": "mgmt-ray"}
+        mgmt_response.status_code = 200
+
+        auth_response = mock.Mock()
+        auth_response.is_success = True
+        auth_response.json.return_value = {"userId": "u1"}
+        auth_response.headers = {"cf-ray": "auth-ray"}
+        auth_response.status_code = 200
+
+        client = client_factory.make(
+            PROJECT_ID,
+            public_key=PUBLIC_KEY_DICT,
+            management_key="test-mgmt-key",
+            verbose=True,
+        )
+        if client_factory.mode == "async":
+            client._raw._license_attempted = True
+
+        with client.mock_mgmt_post(mgmt_response):
+            await client.invoke(client.mgmt.user.create(login_id="test@example.com"))
+        assert client.get_last_response().headers.get("cf-ray") == "mgmt-ray"
+
+        with client.mock_get(auth_response):
+            await client.invoke(client.me("dummy-refresh-token"))
+
+        assert client.get_last_response().headers.get("cf-ray") == "auth-ray"
+
+    async def test_verbose_mode_returns_most_recent_across_auth_then_mgmt(self, client_factory):
+        """And the other way round — the store has no built-in preference for either side."""
+        auth_response = mock.Mock()
+        auth_response.is_success = True
+        auth_response.json.return_value = {"userId": "u1"}
+        auth_response.headers = {"cf-ray": "auth-ray"}
+        auth_response.status_code = 200
+
+        mgmt_response = mock.Mock()
+        mgmt_response.is_success = True
+        mgmt_response.json.return_value = {"user": {"id": "u1"}}
+        mgmt_response.headers = {"cf-ray": "mgmt-ray"}
+        mgmt_response.status_code = 200
+
+        client = client_factory.make(
+            PROJECT_ID,
+            public_key=PUBLIC_KEY_DICT,
+            management_key="test-mgmt-key",
+            verbose=True,
+        )
+        if client_factory.mode == "async":
+            client._raw._license_attempted = True
+
+        with client.mock_get(auth_response):
+            await client.invoke(client.me("dummy-refresh-token"))
+        assert client.get_last_response().headers.get("cf-ray") == "auth-ray"
+
+        with client.mock_mgmt_post(mgmt_response):
+            await client.invoke(client.mgmt.user.create(login_id="test@example.com"))
+
+        assert client.get_last_response().headers.get("cf-ray") == "mgmt-ray"
+
+    async def test_verbose_mode_returns_response_on_non_json_body(self, client_factory):
+        """get_last_response() must not parse the body: a 502 HTML page is still returned."""
+        html = "<html><head><title>502 Bad Gateway</title></head></html>"
+        mock_response = mock.Mock()
+        mock_response.is_success = False
+        mock_response.status_code = 502
+        mock_response.text = html
+        mock_response.headers = {"cf-ray": "mgmt-ray-502"}
+        mock_response.json.side_effect = json.JSONDecodeError("Expecting value", html, 0)
+
+        client = client_factory.make(
+            PROJECT_ID,
+            public_key=PUBLIC_KEY_DICT,
+            management_key="test-mgmt-key",
+            verbose=True,
+        )
+        if client_factory.mode == "async":
+            client._raw._license_attempted = True
+
+        with client.mock_mgmt_post(mock_response):
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.user.create(login_id="test@example.com"))
+
+        last_resp = client.get_last_response()
+        assert last_resp is not None
+        assert last_resp.status_code == 502
+        assert last_resp.text == html
+        assert last_resp.headers.get("cf-ray") == "mgmt-ray-502"
+        assert last_resp.is_json is False

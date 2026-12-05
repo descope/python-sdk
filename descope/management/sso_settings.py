@@ -55,6 +55,89 @@ class AttributeMapping:
         self.custom_attributes = custom_attributes
 
 
+class XAAIssuerSettings:
+    """
+    Cross-App Access (XAA / ID-JAG) trusted-issuer settings, including per-issuer JIT provisioning and
+    user attribute mapping (parity with the SSO login JIT). Group-to-role mapping reuses the tenant's
+    shared SSO group mapping. Describes the shape of each entry under the trust config's ``issuers`` map,
+    as returned by the dedicated Load XAA settings API (``load_xaa_settings`` / ``load_all_xaa_settings``).
+    """
+
+    def __init__(
+        self,
+        jwks_uri: Optional[str] = None,
+        sign_algorithm: Optional[str] = None,
+        user_info_uri: Optional[str] = None,
+        external_id_field_name: Optional[str] = None,
+        jit_disabled: Optional[bool] = None,
+        attribute_mapping: Optional[AttributeMapping] = None,
+    ):
+        self.jwks_uri = jwks_uri
+        self.sign_algorithm = sign_algorithm
+        self.user_info_uri = user_info_uri
+        self.external_id_field_name = external_id_field_name
+        self.jit_disabled = jit_disabled
+        self.attribute_mapping = attribute_mapping
+
+
+class XAAJWTBearerSettings:
+    """
+    A tenant's Cross-App Access (XAA / ID-JAG) trust config: the set of trusted issuers keyed by issuer
+    URL, plus the jwt-bearer grant configuration. Used as the ``settings`` field of the XAA configure
+    request, and returned under ``settings`` by the dedicated Load XAA settings API
+    (``load_xaa_settings`` / ``load_all_xaa_settings``).
+    """
+
+    def __init__(
+        self,
+        issuers: Optional[Dict[str, XAAIssuerSettings]] = None,
+        jwt_bearer_grant_type_audience_to_use: Optional[str] = None,
+        jwt_bearer_grant_type_scope_to_use: Optional[str] = None,
+        jwt_bearer_grant_type_custom_claims_to_use: Optional[str] = None,
+    ):
+        self.issuers = issuers
+        self.jwt_bearer_grant_type_audience_to_use = jwt_bearer_grant_type_audience_to_use
+        self.jwt_bearer_grant_type_scope_to_use = jwt_bearer_grant_type_scope_to_use
+        self.jwt_bearer_grant_type_custom_claims_to_use = jwt_bearer_grant_type_custom_claims_to_use
+
+
+class XAASettings:
+    """
+    Cross-App Access (XAA / ID-JAG) write payload for a single SSO configuration of a tenant.
+
+    ``settings`` holds the trusted issuers (keyed by issuer URL) and jwt-bearer grant configuration; the
+    remaining fields are the config-level shared group/role mapping, which is shared across
+    SAML / OIDC / SCIM / XAA for the sso_id (NOT a per-issuer mapping). Role references are by name and
+    resolved to role ids server-side; these reuse the same types the SSO SAML settings use.
+    """
+
+    def __init__(
+        self,
+        enabled: Optional[bool] = None,
+        settings: Optional[XAAJWTBearerSettings] = None,
+        role_mappings: Optional[List[RoleMapping]] = None,
+        default_sso_roles: Optional[List[str]] = None,
+        fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
+        groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
+        group_priority_enabled: Optional[bool] = None,
+        allow_override_roles: Optional[bool] = None,
+        provider_id: Optional[str] = None,  # selected IdP provider template id (mirrors SSO SAML providerID)
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
+    ):
+        self.enabled = enabled
+        self.settings = settings
+        self.role_mappings = role_mappings
+        self.default_sso_roles = default_sso_roles
+        self.fga_mappings = fga_mappings
+        self.groups_priority = groups_priority
+        self.group_priority_enabled = group_priority_enabled
+        self.allow_override_roles = allow_override_roles
+        self.provider_id = provider_id
+        self.default_fga_relations = default_fga_relations
+
+
 class OIDCAttributeMapping:
     """
     Represents tenant OIDC attribute mapping.
@@ -111,6 +194,13 @@ class SSOOIDCSettings:
         issuer: Optional[str] = None,
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
+        # Send a PKCE (S256) code challenge to the IdP and the code verifier on the code exchange.
+        # None keeps the stored value, False turns it off. Not allowed with the implicit grant type.
+        # Appended last to preserve positional compatibility for existing callers.
+        use_pkce: Optional[bool] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.name = name
         self.client_id = client_id
@@ -129,6 +219,8 @@ class SSOOIDCSettings:
         self.issuer = issuer
         self.groups_priority = groups_priority
         self.fga_mappings = fga_mappings
+        self.use_pkce = use_pkce
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettings:
@@ -143,7 +235,7 @@ class SSOSAMLSettings:
         idp_cert: str,
         attribute_mapping: Optional[AttributeMapping] = None,
         role_mappings: Optional[List[RoleMapping]] = None,
-        default_sso_roles: Optional[List[str]] = None,
+        default_sso_roles: Optional[List[str]] = None,  # an empty list clears the default SSO roles, None keeps them
         idp_additional_certs: Optional[List[str]] = None,
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
@@ -152,6 +244,24 @@ class SSOSAMLSettings:
         # NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
         sp_acs_url: Optional[str] = None,
         sp_entity_id: Optional[str] = None,
+        # Leave the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for IdPs that reject a
+        # signed request because their trusted provider entry holds no signing certificate for Descope.
+        # Appended last to preserve positional compatibility for existing callers.
+        disable_sign_request: bool = False,
+        # Audience values a SAML assertion may carry in place of this configuration's SP entity ID, for IdPs that
+        # send a different audience and cannot be changed. Exact match (surrounding whitespace ignored), and an
+        # empty string accepts an empty audience. Up to 20 values of up to 1000 characters each.
+        # None keeps the stored values; a list replaces them, and an empty list clears them.
+        accepted_audiences: Optional[List[str]] = None,
+        # SAML Single Logout (SLO): a logout with sso_logout=True also logs the user out at the IdP.
+        # Off by default. None keeps the stored value.
+        single_logout_enabled: Optional[bool] = None,
+        # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
+        # an empty string clears it (it is then taken from the IdP metadata).
+        idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_url = idp_url
         self.idp_entity_id = idp_entity_id
@@ -166,6 +276,11 @@ class SSOSAMLSettings:
         self.fga_mappings = fga_mappings
         self.config_fga_tenant_id_resource_prefix = config_fga_tenant_id_resource_prefix
         self.config_fga_tenant_id_resource_suffix = config_fga_tenant_id_resource_suffix
+        self.disable_sign_request = disable_sign_request
+        self.accepted_audiences = accepted_audiences
+        self.single_logout_enabled = single_logout_enabled
+        self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettingsByMetadata:
@@ -178,7 +293,7 @@ class SSOSAMLSettingsByMetadata:
         idp_metadata_url: str,
         attribute_mapping: Optional[AttributeMapping] = None,
         role_mappings: Optional[List[RoleMapping]] = None,
-        default_sso_roles: Optional[List[str]] = None,
+        default_sso_roles: Optional[List[str]] = None,  # an empty list clears the default SSO roles, None keeps them
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
         config_fga_tenant_id_resource_prefix: Optional[str] = None,
@@ -189,6 +304,23 @@ class SSOSAMLSettingsByMetadata:
         # IdP entity ID - set so IdP-initiated login can resolve the tenant by the SAML response issuer.
         # Appended last to preserve positional compatibility for existing callers.
         idp_entity_id: Optional[str] = None,
+        # Leave the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for IdPs that reject a
+        # signed request because their trusted provider entry holds no signing certificate for Descope.
+        disable_sign_request: bool = False,
+        # Audience values a SAML assertion may carry in place of this configuration's SP entity ID, for IdPs that
+        # send a different audience and cannot be changed. Exact match (surrounding whitespace ignored), and an
+        # empty string accepts an empty audience. Up to 20 values of up to 1000 characters each.
+        # None keeps the stored values; a list replaces them, and an empty list clears them.
+        accepted_audiences: Optional[List[str]] = None,
+        # SAML Single Logout (SLO): a logout with sso_logout=True also logs the user out at the IdP.
+        # Off by default. None keeps the stored value.
+        single_logout_enabled: Optional[bool] = None,
+        # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
+        # an empty string clears it (it is then taken from the IdP metadata).
+        idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_metadata_url = idp_metadata_url
         self.idp_entity_id = idp_entity_id
@@ -201,6 +333,11 @@ class SSOSAMLSettingsByMetadata:
         self.fga_mappings = fga_mappings
         self.config_fga_tenant_id_resource_prefix = config_fga_tenant_id_resource_prefix
         self.config_fga_tenant_id_resource_suffix = config_fga_tenant_id_resource_suffix
+        self.disable_sign_request = disable_sign_request
+        self.accepted_audiences = accepted_audiences
+        self.single_logout_enabled = single_logout_enabled
+        self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSettings(SSOSettingsBase, HTTPBase):
@@ -220,6 +357,10 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
              {"tenant": {"id": "T2AAAA", "name": "myTenantName", "selfProvisioningDomains": [], "customAttributes": {}, "authType": "saml", "domains": ["lulu", "kuku"]}, "saml": {"idpEntityId": "", "idpSSOUrl": "", "idpCertificate": "", "idpAdditionalCertificates": [], "idpMetadataUrl": "https://dummy.com/metadata", "spEntityId": "", "spACSUrl": "", "spCertificate": "", "attributeMapping": {"name": "name", "email": "email", "username": "", "phoneNumber": "phone", "group": "", "givenName": "", "middleName": "", "familyName": "", "picture": "", "customAttributes": {}}, "groupsMapping": [], "redirectUrl": "", "lastSuccessTestTime": 0}, "oidc": {"name": "", "clientId": "", "clientSecret": "", "redirectUrl": "", "authUrl": "", "tokenUrl": "", "userDataUrl": "", "scope": [], "JWKsUrl": "", "userAttrMapping": {"loginId": "sub", "username": "", "name": "name", "email": "email", "phoneNumber": "phone_number", "verifiedEmail": "email_verified", "verifiedPhone": "phone_number_verified", "picture": "picture", "givenName": "given_name", "middleName": "middle_name", "familyName": "family_name"}, "manageProviderTokens": False, "callbackDomain": "", "prompt": [], "grantType": "authorization_code", "issuer": "", "lastSuccessTestTime": 0}}
 
         The "lastSuccessTestTime" field (epoch seconds, read-only) reports the last successful SSO test login on the configuration; a non-zero value means the configuration was tested successfully.
+
+        The "saml" settings also hold "acceptedAudiences": the audience values a SAML assertion may carry in place of the SP entity ID.
+
+        The "saml" settings also hold the SAML Single Logout (SLO) settings: "singleLogoutEnabled", "idpSingleLogoutUrl" (the IdP's SingleLogoutService URL), and "spSingleLogoutUrl" (read-only, Descope's single logout URL to configure in the IdP).
 
         Raise:
         AuthException: raised if load configuration operation fails
@@ -348,19 +489,49 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
     def delete_settings(
         self,
         tenant_id: str,
+        sso_id: Optional[str] = None,
     ):
         """
         Delete SSO setting for the provided tenant_id.
 
         Args:
         tenant_id (str): The tenant ID of the desired SSO Settings to delete
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
 
         Raise:
         AuthException: raised if delete operation fails
         """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+
         self._http.delete(
             MgmtV1.sso_settings_path,
-            params={"tenantId": tenant_id},
+            params=params,
+        )
+
+    def configure_auth_type(
+        self,
+        tenant_id: str,
+        auth_type: str,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Set the authentication type of a single SSO configuration, leaving its stored SAML/OIDC
+        settings, mappings and domains untouched.
+
+        Args:
+        tenant_id (str): The tenant ID the configuration belongs to
+        auth_type (str): "none" disables the configuration without deleting it, "saml" or "oidc"
+            enable it on that protocol with its stored settings, so re-enabling needs no payload.
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if configuration operation fails
+        """
+        self._http.post(
+            MgmtV1.sso_configure_auth_type_path,
+            body=SSOSettings._compose_configure_auth_type_body(tenant_id, auth_type, sso_id),
         )
 
     def configure_oidc_settings(
@@ -399,6 +570,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettings): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional,the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -424,6 +596,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettingsByMetadata): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional, the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -436,6 +609,105 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
             body=SSOSettings._compose_configure_saml_settings_by_metadata_body(
                 tenant_id, settings, redirect_url, domains
             ),
+        )
+
+    def configure_xaa_settings(
+        self,
+        tenant_id: str,
+        settings: XAASettings,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Configure Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID to be configured
+        settings (XAASettings): The trusted issuers + grant configuration together with the config-level
+            shared group/role mapping. The shared mapping is shared across SAML / OIDC / SCIM / XAA for the sso_id.
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if configuration operation fails
+        """
+        self._http.post(
+            MgmtV1.sso_configure_xaa_settings,
+            body=SSOSettings._compose_configure_xaa_settings_body(tenant_id, settings, sso_id),
+        )
+
+    def load_xaa_settings(
+        self,
+        tenant_id: str,
+        sso_id: Optional[str] = None,
+    ) -> dict:
+        """
+        Load the Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Return value (dict):
+        Containing the loaded XAA settings (ssoId, enabled, settings, groupsMapping, defaultSSORoles,
+        fgaMappings, groupsPriority, groupPriorityEnabled, allowOverrideRoles, audience).
+        audience is read-only: the project-level audience a requesting application must present in its
+        ID-JAG token. It carries no tenant segment - it equals the issuer the project publishes - so the
+        identity provider must send the tenant id in the token's aud_tenant claim.
+
+        Raise:
+        AuthException: raised if load operation fails
+        """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+        response = self._http.get(
+            uri=MgmtV1.sso_configure_xaa_settings,
+            params=params,
+        )
+        return response.json()
+
+    def load_all_xaa_settings(
+        self,
+        tenant_id: str,
+    ) -> dict:
+        """
+        Load the Cross-App Access (XAA / ID-JAG) trust settings for every SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings
+
+        Return value (dict):
+        Containing all loaded XAA settings under the ``XAASettings`` key.
+
+        Raise:
+        AuthException: raised if load operation fails
+        """
+        response = self._http.get(
+            uri=MgmtV1.sso_load_all_xaa_settings,
+            params={"tenantId": tenant_id},
+        )
+        return response.json()
+
+    def delete_xaa_settings(
+        self,
+        tenant_id: str,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Delete the Cross-App Access (XAA / ID-JAG) trust settings of a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings to delete
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if delete operation fails
+        """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+        self._http.delete(
+            MgmtV1.sso_configure_xaa_settings,
+            params=params,
         )
 
     # DEPRECATED

@@ -12,6 +12,7 @@ from descope import (
     AuthException,
     DeliveryMethod,
     DescopeClient,
+    RateLimitException,
 )
 from descope.flask import (
     descope_full_login,
@@ -28,6 +29,7 @@ from descope.flask import (
     set_cookie_on_response,
 )
 from tests.common import DescopeTest
+from tests.testutils import mldsa_token, requires_mldsa, rsa_token, session_claims
 
 
 class TestFlaskIntegration(DescopeTest):
@@ -53,6 +55,12 @@ class TestFlaskIntegration(DescopeTest):
             "tenants": {"tenant1": {"permissions": ["manage"], "roles": ["owner"]}},
         }
 
+    def _set_cookies(self, session: bool = True):
+        """Werkzeug's test client sends the cookies in its jar and drops a Cookie request header."""
+        if session:
+            self.client.set_cookie(SESSION_COOKIE_NAME, "mock-session")
+        self.client.set_cookie(REFRESH_SESSION_COOKIE_NAME, "mock-refresh")
+
     def test_set_cookie_on_response(self):
         """Test cookie setting utility function"""
         response = Response("test")
@@ -62,6 +70,28 @@ class TestFlaskIntegration(DescopeTest):
 
         # Verify cookie was set (Flask sets cookies in headers)
         self.assertIsInstance(response, Response)
+
+    @requires_mldsa
+    def test_set_cookie_on_response_never_cookies_mldsa_session_token(self):
+        cookie_data = {"domain": "", "maxAge": 3600, "path": "/"}
+        session_jwt = mldsa_token(session_claims("test-project-id"))
+        response = Response("test")
+        set_cookie_on_response(response, {"drn": SESSION_COOKIE_NAME, "jwt": session_jwt}, cookie_data)
+        set_cookie_on_response(response, {"drn": REFRESH_SESSION_COOKIE_NAME, "jwt": "refresh-jwt"}, cookie_data)
+
+        cookies = response.headers.getlist("Set-Cookie")
+        self.assertFalse(any(session_jwt in c for c in cookies))
+        self.assertTrue(any(c.startswith(f"{SESSION_COOKIE_NAME}=;") and "Max-Age=0" in c for c in cookies))
+        self.assertTrue(any(c.startswith(f"{REFRESH_SESSION_COOKIE_NAME}=refresh-jwt;") for c in cookies))
+
+    def test_set_cookie_on_response_cookies_classical_session_token(self):
+        session_jwt = rsa_token(session_claims("test-project-id"))
+        response = Response("test")
+        set_cookie_on_response(response, {"drn": SESSION_COOKIE_NAME, "jwt": session_jwt}, {"path": "/"})
+        self.assertEqual(
+            [c.split(";")[0] for c in response.headers.getlist("Set-Cookie")],
+            [f"{SESSION_COOKIE_NAME}={session_jwt}"],
+        )
 
     def test_otp_signup_decorator_success(self):
         """Test OTP signup decorator with valid data"""
@@ -186,10 +216,8 @@ class TestFlaskIntegration(DescopeTest):
         with patch.object(self.descope_client, "validate_and_refresh_session") as mock_validate:
             mock_validate.return_value = self.mock_jwt_response
 
-            response = self.client.get(
-                "/protected",
-                headers={"Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"},
-            )
+            self._set_cookies()
+            response = self.client.get("/protected")
 
             self.assertEqual(response.status_code, 200)
             mock_validate.assert_called_once()
@@ -210,6 +238,73 @@ class TestFlaskIntegration(DescopeTest):
             self.assertEqual(response.status_code, 401)
             self.assertIn(b"Access denied", response.data)
 
+    def test_validate_auth_decorator_reads_bearer_session_token(self):
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        with patch.object(self.descope_client, "validate_and_refresh_session") as mock_validate:
+            mock_validate.return_value = self.mock_jwt_response
+            self._set_cookies(session=False)
+            response = self.client.get("/protected", headers={"Authorization": "Bearer mldsa-session"})
+        self.assertEqual(response.status_code, 200)
+        mock_validate.assert_called_once_with("mldsa-session", "mock-refresh")
+
+    @requires_mldsa
+    def test_validate_auth_decorator_refreshes_after_mldsa_login(self):
+        """An ML-DSA login leaves only the refresh cookie, so the next request refreshes the session."""
+
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        session_jwt = mldsa_token(session_claims("test-project-id"))
+        refreshed = dict(self.mock_jwt_response, **{SESSION_TOKEN_NAME: {"drn": "DS", "jwt": session_jwt}})
+        with patch.object(self.descope_client._auth, "refresh_session", return_value=refreshed) as mock_refresh:
+            self._set_cookies(session=False)
+            response = self.client.get("/protected")
+        self.assertEqual(response.status_code, 200)
+        mock_refresh.assert_called_once_with("mock-refresh", None)
+        self.assertFalse(any(session_jwt in c for c in response.headers.getlist("Set-Cookie")))
+
+    def test_validate_auth_decorator_writes_back_rotated_refresh_token(self):
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        cookie_data = {"domain": "", "maxAge": 3600, "path": "/"}
+        rotated = {
+            SESSION_TOKEN_NAME: {"drn": "DS", "jwt": "new-session"},
+            REFRESH_SESSION_TOKEN_NAME: {"drn": REFRESH_SESSION_COOKIE_NAME, "jwt": "rotated-refresh"},
+            COOKIE_DATA_NAME: cookie_data,
+        }
+        not_rotated = dict(rotated, **{REFRESH_SESSION_TOKEN_NAME: {"drn": "DSR", "jwt": "mock-refresh"}})
+        for jwt_response, expected in (
+            (rotated, ["DS=new-session", "DSR=rotated-refresh"]),
+            (not_rotated, ["DS=new-session"]),
+        ):
+            with patch.object(self.descope_client, "validate_and_refresh_session", return_value=jwt_response):
+                self._set_cookies()
+                response = self.client.get("/protected")
+            cookies = response.headers.getlist("Set-Cookie")
+            self.assertEqual([c.split(";")[0] for c in cookies], expected)
+            self.assertTrue(all("Path=/" in c and "Secure" in c and "HttpOnly" in c for c in cookies))
+
+    def test_validate_auth_decorator_rate_limited_refresh(self):
+        @self.app.route("/protected")
+        @descope_validate_auth(self.descope_client)
+        def protected():
+            return Response("Protected content", 200)
+
+        rate_limited = RateLimitException(429, "rate limit")
+        with patch.object(self.descope_client, "validate_and_refresh_session", side_effect=rate_limited):
+            self._set_cookies(session=False)
+            response = self.client.get("/protected")
+        self.assertEqual(response.status_code, 429)
+
     def test_validate_auth_decorator_with_permissions(self):
         """Test auth validation decorator with permission requirements"""
 
@@ -223,12 +318,8 @@ class TestFlaskIntegration(DescopeTest):
                 mock_validate.return_value = self.mock_jwt_response
                 mock_perms.return_value = True
 
-                response = self.client.get(
-                    "/admin",
-                    headers={
-                        "Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"
-                    },
-                )
+                self._set_cookies()
+                response = self.client.get("/admin")
 
                 self.assertEqual(response.status_code, 200)
                 mock_perms.assert_called_once_with(self.mock_jwt_response, ["admin"])
@@ -246,12 +337,8 @@ class TestFlaskIntegration(DescopeTest):
                 mock_validate.return_value = self.mock_jwt_response
                 mock_perms.return_value = False
 
-                response = self.client.get(
-                    "/admin",
-                    headers={
-                        "Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"
-                    },
-                )
+                self._set_cookies()
+                response = self.client.get("/admin")
 
                 self.assertEqual(response.status_code, 401)
 
@@ -268,12 +355,8 @@ class TestFlaskIntegration(DescopeTest):
                 mock_validate.return_value = self.mock_jwt_response
                 mock_roles.return_value = True
 
-                response = self.client.get(
-                    "/manager",
-                    headers={
-                        "Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"
-                    },
-                )
+                self._set_cookies()
+                response = self.client.get("/manager")
 
                 self.assertEqual(response.status_code, 200)
                 mock_roles.assert_called_once_with(self.mock_jwt_response, ["manager"])
@@ -291,12 +374,8 @@ class TestFlaskIntegration(DescopeTest):
                 mock_validate.return_value = self.mock_jwt_response
                 mock_tenant_perms.return_value = True
 
-                response = self.client.get(
-                    "/tenant-admin",
-                    headers={
-                        "Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"
-                    },
-                )
+                self._set_cookies()
+                response = self.client.get("/tenant-admin")
 
                 self.assertEqual(response.status_code, 200)
                 mock_tenant_perms.assert_called_once_with(self.mock_jwt_response, ["manage"])
@@ -495,10 +574,8 @@ class TestFlaskIntegration(DescopeTest):
         with patch.object(self.descope_client, "validate_and_refresh_session") as mock_validate:
             mock_validate.return_value = self.mock_jwt_response
 
-            response = self.client.get(
-                "/context-test",
-                headers={"Cookie": f"{SESSION_COOKIE_NAME}=mock-session; {REFRESH_SESSION_COOKIE_NAME}=mock-refresh"},
-            )
+            self._set_cookies()
+            response = self.client.get("/context-test")
 
             self.assertEqual(response.status_code, 200)
             self.assertIn(b"Claims found", response.data)

@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 
 class SessionExpirationUnit(Enum):
@@ -87,10 +87,47 @@ def url_params_to_dict(url_params: Optional[List[URLParam]] = None) -> list:
     return [param.to_dict() for param in url_params]
 
 
+def role_delete_batch_body(
+    roles: List[Union[str, dict]],
+    tenant_id: Optional[str] = None,
+) -> dict:
+    """
+    Build the request body for the role batch delete endpoint.
+
+    Accepts role names, or role objects with a "name" key and an optional
+    "tenantId", and returns the roleNames/tenantId body the endpoint filters on.
+    An empty list is rejected: the endpoint deletes every role when it receives
+    no filter.
+    """
+    if not roles:
+        raise ValueError("roles list cannot be empty")
+
+    role_names: List[str] = []
+    tenant_ids = set()
+    for role in roles:
+        if isinstance(role, str):
+            role_names.append(role)
+        elif isinstance(role, dict) and isinstance(role.get("name"), str):
+            role_names.append(role["name"])
+            if role.get("tenantId") is not None:
+                tenant_ids.add(role["tenantId"])
+        else:
+            raise ValueError('roles must be role names or dicts with a "name" key')
+
+    if tenant_id is not None:
+        tenant_ids.add(tenant_id)
+
+    if len(tenant_ids) > 1:
+        raise ValueError("all roles in a batch delete must belong to the same tenant")
+
+    return {"roleNames": role_names, "tenantId": next(iter(tenant_ids), None)}
+
+
 class MgmtV1:
     # tenant
     tenant_create_path = "/v1/mgmt/tenant/create"
     tenant_update_path = "/v1/mgmt/tenant/update"
+    tenant_patch_path = "/v1/mgmt/tenant/patch"
     tenant_delete_path = "/v1/mgmt/tenant/delete"
     tenant_load_path = "/v1/mgmt/tenant"
     tenant_settings_path = "/v1/mgmt/tenant/settings"
@@ -98,6 +135,20 @@ class MgmtV1:
     tenant_search_all_path = "/v1/mgmt/tenant/search"
     tenant_update_default_roles_path = "/v1/mgmt/tenant/updateDefaultRoles"
     tenant_generate_sso_configuration_link_path = "/v2/mgmt/tenant/adminlinks/sso/generate"
+
+    # family
+    family_create_path = "/v1/mgmt/family/create"
+    family_update_path = "/v1/mgmt/family/update"
+    family_delete_path = "/v1/mgmt/family/delete"
+    family_search_path = "/v1/mgmt/family/search"
+    family_dependent_create_path = "/v1/mgmt/family/dependent/create"
+    family_dependent_delete_path = "/v1/mgmt/family/dependent/delete"
+    family_impersonate_path = "/v1/mgmt/family/impersonate"
+    family_stop_impersonation_path = "/v1/mgmt/family/impersonate/stop"
+    family_settings_path = "/v1/mgmt/family/settings"
+    family_load_custom_attributes_path = "/v1/mgmt/family/customattributes"
+    family_create_custom_attributes_path = "/v1/mgmt/family/customattribute/create"
+    family_delete_custom_attributes_path = "/v1/mgmt/family/customattribute/delete"
 
     # sso application
     sso_application_oidc_create_path = "/v1/mgmt/sso/idp/app/oidc/create"
@@ -152,6 +203,9 @@ class MgmtV1:
     user_patch_batch_path = "/v1/mgmt/user/patch/batch"
     user_delete_path = "/v1/mgmt/user/delete"
     user_logout_path = "/v1/mgmt/user/logout"
+    user_logout_sessions_path = "/v1/mgmt/user/logout/sessions"
+    user_logout_sessions_list_path = "/v1/mgmt/user/logout/sessions/list"
+    user_logout_sessions_delete_path = "/v1/mgmt/user/logout/sessions/delete"
     user_delete_all_test_users_path = "/v1/mgmt/user/test/delete/all"
     user_load_path = "/v1/mgmt/user"
     users_load_path = "/v1/mgmt/users/load"
@@ -177,8 +231,11 @@ class MgmtV1:
     user_expire_password_path = "/v1/mgmt/user/password/expire"
     user_remove_all_passkeys_path = "/v1/mgmt/user/passkeys/delete"
     user_remove_totp_seed_path = "/v1/mgmt/user/totp/delete"
+    user_remove_recovery_codes_path = "/v1/mgmt/user/recovery-codes/delete"
     user_add_tenant_path = "/v1/mgmt/user/update/tenant/add"
     user_remove_tenant_path = "/v1/mgmt/user/update/tenant/remove"
+    user_add_families_path = "/v1/mgmt/user/update/family/add"
+    user_remove_families_path = "/v1/mgmt/user/update/family/remove"
     user_generate_otp_for_test_path = "/v1/mgmt/tests/generate/otp"
     user_generate_magic_link_for_test_path = "/v1/mgmt/tests/generate/magiclink"
     user_generate_enchanted_link_for_test_path = "/v1/mgmt/tests/generate/enchantedlink"
@@ -204,6 +261,8 @@ class MgmtV1:
     sso_configure_oidc_settings = "/v1/mgmt/sso/oidc"
     sso_configure_saml_settings = "/v1/mgmt/sso/saml"
     sso_configure_saml_by_metadata_settings = "/v1/mgmt/sso/saml/metadata"
+    sso_configure_xaa_settings = "/v1/mgmt/sso/xaa/settings"
+    sso_load_all_xaa_settings = "/v1/mgmt/sso/xaa/settings/all"
 
     # jwt
     update_jwt_path = "/v1/mgmt/jwt/update"
@@ -366,6 +425,7 @@ class MgmtV1:
     sso_redirect_path = "/v1/mgmt/sso/redirect"
     sso_load_all_settings_path = "/v2/mgmt/sso/settings/all"
     sso_new_settings_path = "/v1/mgmt/sso/settings/new"
+    sso_configure_auth_type_path = "/v1/mgmt/sso/settings/authtype"
 
     # tenant revoke sso config link
     tenant_revoke_sso_configuration_link_path = "/v1/mgmt/tenant/adminlinks/sso/revoke"
@@ -380,6 +440,7 @@ class MgmtV1:
     thirdparty_application_load_all_path = "/v1/mgmt/thirdparty/apps/load"
     thirdparty_application_rotate_path = "/v1/mgmt/thirdparty/app/rotate"
     thirdparty_application_secret_path = "/v1/mgmt/thirdparty/app/secret"
+    thirdparty_consents_create_path = "/v1/mgmt/thirdparty/consents/create"
     thirdparty_consents_delete_path = "/v1/mgmt/thirdparty/consents/delete"
     thirdparty_consents_delete_tenant_path = "/v1/mgmt/thirdparty/consents/delete/tenant"
     thirdparty_consents_search_path = "/v1/mgmt/thirdparty/consents/search"
@@ -388,6 +449,9 @@ class MgmtV1:
     user_create_custom_attribute_path = "/v1/mgmt/user/customattribute/create"
     user_delete_custom_attribute_path = "/v1/mgmt/user/customattribute/delete"
     user_load_custom_attributes_path = "/v1/mgmt/user/customattributes"
+    user_load_family_scoped_custom_attributes_path = "/v1/mgmt/user/families/customattributes"
+    user_create_family_scoped_custom_attributes_path = "/v1/mgmt/user/families/customattribute/create"
+    user_delete_family_scoped_custom_attributes_path = "/v1/mgmt/user/families/customattribute/delete"
     user_delete_batch_path = "/v1/mgmt/user/delete/batch"
     user_import_path = "/v1/mgmt/user/import"
     user_delete_passkey_path = "/v1/mgmt/user/passkey/delete"
@@ -526,6 +590,97 @@ def associated_tenants_to_dict(associated_tenants: List[AssociatedTenant]) -> li
                 }
             )
     return associated_tenant_list
+
+
+class AssociatedFamily:
+    """
+    Represents a family association for a User. The family_id is required to denote which family
+    the user belongs to. The role_names array is an optional list of the user's roles within that
+    family, and family_scoped_attributes is an optional dict of the user's custom attribute values
+    scoped to that family. When adding a user to a family they already belong to, omitting
+    role_names or family_scoped_attributes leaves the existing values unchanged.
+    """
+
+    def __init__(
+        self,
+        family_id: str,
+        role_names: Optional[List[str]] = None,
+        family_scoped_attributes: Optional[dict] = None,
+    ):
+        self.family_id = family_id
+        self.role_names = role_names
+        self.family_scoped_attributes = family_scoped_attributes
+
+    def to_dict(self) -> dict:
+        res: Dict[str, Any] = {"familyId": self.family_id}
+        if self.role_names is not None:
+            res["roleNames"] = self.role_names
+        if self.family_scoped_attributes is not None:
+            res["familyScopedAttributes"] = self.family_scoped_attributes
+        return res
+
+
+def associated_families_to_dict(associated_families: List[AssociatedFamily]) -> list:
+    return [associated_family.to_dict() for associated_family in associated_families]
+
+
+class CustomAttributeOption:
+    """
+    Represents a selectable option of a single-select or multi-select custom attribute.
+    """
+
+    def __init__(self, value: str, label: str):
+        self.value = value
+        self.label = label
+
+    def to_dict(self) -> dict:
+        return {"value": self.value, "label": self.label}
+
+
+class CustomAttribute:
+    """
+    Represents a custom attribute definition, as used by the family custom attributes
+    and the family-scoped user custom attributes APIs.
+
+    The type is an integer: 1 = string, 2 = number, 3 = boolean, 4 = single select,
+    5 = multi select, 6 = date, 7 = month and day.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        type: int,
+        display_name: Optional[str] = None,
+        options: Optional[List[CustomAttributeOption]] = None,
+        default_value: Optional[Any] = None,
+        view_permissions: Optional[List[str]] = None,
+        edit_permissions: Optional[List[str]] = None,
+    ):
+        self.name = name
+        self.type = type
+        self.display_name = display_name
+        self.options = options
+        self.default_value = default_value
+        self.view_permissions = view_permissions
+        self.edit_permissions = edit_permissions
+
+    def to_dict(self) -> dict:
+        res: Dict[str, Any] = {"name": self.name, "type": self.type}
+        if self.display_name is not None:
+            res["displayName"] = self.display_name
+        if self.options is not None:
+            res["options"] = [option.to_dict() for option in self.options]
+        if self.default_value is not None:
+            res["defaultValue"] = self.default_value
+        if self.view_permissions is not None:
+            res["viewPermissions"] = self.view_permissions
+        if self.edit_permissions is not None:
+            res["editPermissions"] = self.edit_permissions
+        return res
+
+
+def custom_attributes_to_dict(attributes: List[CustomAttribute]) -> list:
+    return [attribute.to_dict() for attribute in attributes]
 
 
 class SAMLIDPAttributeMappingInfo:

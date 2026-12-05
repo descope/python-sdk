@@ -11,6 +11,7 @@ from descope.management.sso_settings import (
     SSOOIDCSettings,
     SSOSAMLSettings,
     SSOSAMLSettingsByMetadata,
+    XAASettings,
 )
 
 
@@ -31,6 +32,10 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Containing the loaded SSO settings information.
         Return dict in the format:
              {"tenant": {"id": "T2AAAA", "name": "myTenantName", "selfProvisioningDomains": [], "customAttributes": {}, "authType": "saml", "domains": ["lulu", "kuku"]}, "saml": {"idpEntityId": "", "idpSSOUrl": "", "idpCertificate": "", "idpAdditionalCertificates": [], "idpMetadataUrl": "https://dummy.com/metadata", "spEntityId": "", "spACSUrl": "", "spCertificate": "", "attributeMapping": {"name": "name", "email": "email", "username": "", "phoneNumber": "phone", "group": "", "givenName": "", "middleName": "", "familyName": "", "picture": "", "customAttributes": {}}, "groupsMapping": [], "redirectUrl": ""}, "oidc": {"name": "", "clientId": "", "clientSecret": "", "redirectUrl": "", "authUrl": "", "tokenUrl": "", "userDataUrl": "", "scope": [], "JWKsUrl": "", "userAttrMapping": {"loginId": "sub", "username": "", "name": "name", "email": "email", "phoneNumber": "phone_number", "verifiedEmail": "email_verified", "verifiedPhone": "phone_number_verified", "picture": "picture", "givenName": "given_name", "middleName": "middle_name", "familyName": "family_name"}, "manageProviderTokens": False, "callbackDomain": "", "prompt": [], "grantType": "authorization_code", "issuer": ""}}
+
+        The "saml" settings also hold "acceptedAudiences": the audience values a SAML assertion may carry in place of the SP entity ID.
+
+        The "saml" settings also hold the SAML Single Logout (SLO) settings: "singleLogoutEnabled", "idpSingleLogoutUrl" (the IdP's SingleLogoutService URL), and "spSingleLogoutUrl" (read-only, Descope's single logout URL to configure in the IdP).
 
         Raise:
         AuthException: raised if load configuration operation fails
@@ -159,19 +164,25 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
     async def delete_settings(
         self,
         tenant_id: str,
+        sso_id: Optional[str] = None,
     ):
         """
         Delete SSO setting for the provided tenant_id.
 
         Args:
         tenant_id (str): The tenant ID of the desired SSO Settings to delete
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
 
         Raise:
         AuthException: raised if delete operation fails
         """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+
         await self._http.delete(
             MgmtV1.sso_settings_path,
-            params={"tenantId": tenant_id},
+            params=params,
         )
 
     async def configure_oidc_settings(
@@ -210,6 +221,7 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettings): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional,the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -235,6 +247,7 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettingsByMetadata): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional, the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -247,6 +260,128 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
             body=SSOSettingsAsync._compose_configure_saml_settings_by_metadata_body(
                 tenant_id, settings, redirect_url, domains
             ),
+        )
+
+    async def configure_auth_type(
+        self,
+        tenant_id: str,
+        auth_type: str,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Set the authentication type of a single SSO configuration, leaving its stored SAML/OIDC
+        settings, mappings and domains untouched.
+
+        Args:
+        tenant_id (str): The tenant ID the configuration belongs to
+        auth_type (str): "none" disables the configuration without deleting it, "saml" or "oidc"
+            enable it on that protocol with its stored settings, so re-enabling needs no payload.
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if configuration operation fails
+        """
+        await self._http.post(
+            MgmtV1.sso_configure_auth_type_path,
+            body=SSOSettingsAsync._compose_configure_auth_type_body(tenant_id, auth_type, sso_id),
+        )
+
+    async def configure_xaa_settings(
+        self,
+        tenant_id: str,
+        settings: XAASettings,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Configure Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID to be configured
+        settings (XAASettings): The trusted issuers + grant configuration together with the config-level
+            shared group/role mapping. The shared mapping is shared across SAML / OIDC / SCIM / XAA for the sso_id.
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if configuration operation fails
+        """
+        await self._http.post(
+            MgmtV1.sso_configure_xaa_settings,
+            body=SSOSettingsAsync._compose_configure_xaa_settings_body(tenant_id, settings, sso_id),
+        )
+
+    async def load_xaa_settings(
+        self,
+        tenant_id: str,
+        sso_id: Optional[str] = None,
+    ) -> dict:
+        """
+        Load the Cross-App Access (XAA / ID-JAG) trust settings for a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Return value (dict):
+        Containing the loaded XAA settings, including the read-only project-level audience a requesting
+        application must present in its ID-JAG token. The audience carries no tenant segment - it equals
+        the issuer the project publishes - so the identity provider must send the tenant id in the
+        token's aud_tenant claim.
+
+        Raise:
+        AuthException: raised if load operation fails
+        """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+        response = await self._http.get(
+            uri=MgmtV1.sso_configure_xaa_settings,
+            params=params,
+        )
+        return response.json()
+
+    async def load_all_xaa_settings(
+        self,
+        tenant_id: str,
+    ) -> dict:
+        """
+        Load the Cross-App Access (XAA / ID-JAG) trust settings for every SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings
+
+        Return value (dict):
+        Containing all loaded XAA settings under the ``XAASettings`` key.
+
+        Raise:
+        AuthException: raised if load operation fails
+        """
+        response = await self._http.get(
+            uri=MgmtV1.sso_load_all_xaa_settings,
+            params={"tenantId": tenant_id},
+        )
+        return response.json()
+
+    async def delete_xaa_settings(
+        self,
+        tenant_id: str,
+        sso_id: Optional[str] = None,
+    ):
+        """
+        Delete the Cross-App Access (XAA / ID-JAG) trust settings of a single SSO configuration of a tenant.
+
+        Args:
+        tenant_id (str): The tenant ID of the desired XAA settings to delete
+        sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
+
+        Raise:
+        AuthException: raised if delete operation fails
+        """
+        params = {"tenantId": tenant_id}
+        if sso_id:
+            params["ssoId"] = sso_id
+        await self._http.delete(
+            MgmtV1.sso_configure_xaa_settings,
+            params=params,
         )
 
     # DEPRECATED
