@@ -427,6 +427,8 @@ Choose the right session validation and refresh combination that suits your need
 
 Note: all those validation apis can receive an optional 'audience' parameter that should be provided when using jwt that has the 'aud' claim.
 
+Note: session tokens signed with ML-DSA-44 (post-quantum) are verified when the installed `cryptography` package is 48 or later. With an older version the SDK skips ML-DSA keys, does not ask Descope for ML-DSA session tokens, and keeps verifying classical tokens. ML-DSA session tokens are too large to store in a cookie next to the refresh token, so pass them in a header; the Flask helpers never set them as a cookie.
+
 Refreshed sessions return the same response as is returned when users first sign up / log in,
 containing the session and refresh tokens, as well as all of the JWT claims.
 Make sure to return the tokens from the response to the client, or updated the cookie if you're using it.

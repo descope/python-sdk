@@ -102,6 +102,10 @@ class EndpointsV2:
     public_key_path = "/v2/keys"
 
 
+class EndpointsV3:
+    public_key_path = "/v3/keys"
+
+
 class DeliveryMethod(Enum):
     WHATSAPP = 1
     SMS = 2

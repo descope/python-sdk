@@ -17,12 +17,25 @@ from .. import (
 )
 from ..descope_client import DescopeClient
 from ..exceptions import ERROR_TYPE_INVALID_ARGUMENT
+from ..jwt_common import is_mldsa_token
 
 
 def set_cookie_on_response(response: Response, token: dict, cookie_data: dict):
     cookie_domain = cookie_data.get("domain", "")
     if cookie_domain == "":
         cookie_domain = None
+
+    if token.get("drn") == SESSION_COOKIE_NAME and is_mldsa_token(token.get("jwt", "")):
+        # ML-DSA session tokens are never cookies: with the refresh cookie they reach the 8 KB header limit of
+        # common proxies. The token stays in the response body (g.claims), and a stale session cookie is cleared.
+        return response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path=cookie_data.get("path", "/"),
+            domain=cookie_domain,
+            secure=True,
+            httponly=True,
+            samesite="Strict",
+        )
 
     current_time = datetime.datetime.now()
     expire_time = current_time + datetime.timedelta(days=30)

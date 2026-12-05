@@ -113,6 +113,8 @@ class DescopeClientAsync(DescopeClientBase):
             jwt_validation_leeway,
             http_client=self._auth_http,
         )
+        self._auth_http.send_protocol_version = self._auth.holds_mldsa_key
+        self._mgmt_http.send_protocol_version = self._auth.holds_mldsa_key
         self._fga_cache_url = fga_cache_url
         self._mgmt = MGMTAsync(
             http_client=self._mgmt_http,

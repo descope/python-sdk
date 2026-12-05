@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 import time
@@ -9,7 +11,9 @@ from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import patch
 
+import httpx
 import jwt
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from descope import (
     API_RATE_LIMIT_RETRY_AFTER_HEADER,
@@ -18,6 +22,7 @@ from descope import (
     AccessKeyLoginOptions,
     AuthException,
     DeliveryMethod,
+    DescopeClient,
     RateLimitException,
 )
 from descope.auth import Auth
@@ -26,9 +31,24 @@ from descope.common import (
     REFRESH_SESSION_TOKEN_NAME,
     SESSION_TOKEN_NAME,
     EndpointsV1,
+    EndpointsV2,
+    EndpointsV3,
 )
 from descope.exceptions import ERROR_TYPE_INVALID_TOKEN
-from tests.testutils import PUBLIC_KEY_DICT, VALID_REFRESH_TOKEN, VALID_SESSION_TOKEN, SSLMatcher
+from tests.testutils import (
+    MLDSA_PUBLIC_JWK,
+    PUBLIC_KEY_DICT,
+    RSA_PRIVATE_KEY,
+    RSA_PUBLIC_JWK,
+    VALID_REFRESH_TOKEN,
+    VALID_SESSION_TOKEN,
+    SSLMatcher,
+    b64url,
+    mldsa_token,
+    rsa_token,
+    session_claims,
+    unsigned_token,
+)
 
 from . import common
 
@@ -1610,6 +1630,177 @@ class TestAuth(common.DescopeTest):
             mock_dec.return_value = {"sub": "u"}
             out = auth._validate_token("tok")
             self.assertEqual(out["jwt"], "tok")
+
+
+class TestAuthMLDSA(common.DescopeTest):
+    PROTOCOL_HEADER = "x-descope-protocol-version"
+
+    @staticmethod
+    def _key_set(*jwks) -> str:
+        return json.dumps({"keys": list(jwks)})
+
+    @staticmethod
+    def _keys_routes(v3, v2=(500, "")):
+        """Patch httpx.get to answer the v3 and v2 keys routes with ``(status, body)``; returns (patcher, urls)."""
+        urls = []
+
+        def fake_get(url, *args, **kwargs):
+            urls.append(url)
+            status, body = v3 if "/v3/keys/" in url else v2
+            return mock.Mock(is_success=200 <= status < 300, status_code=status, text=body)
+
+        return patch("httpx.get", side_effect=fake_get), urls
+
+    def _auth_with_keys(self, *jwks) -> Auth:
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        auth._load_public_keys(self._key_set(*jwks))
+        return auth
+
+    def test_mldsa_session_token_verifies(self):
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        token = mldsa_token(session_claims(self.dummy_project_id))
+        get, urls = self._keys_routes((200, self._key_set(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK)))
+        with get:
+            res = auth.validate_session(token)
+        self.assertEqual(res["userId"], "user-id")
+        self.assertEqual(res[SESSION_TOKEN_NAME]["jwt"], token)
+        self.assertEqual(urls, [f"{common.DEFAULT_BASE_URL}{EndpointsV3.public_key_path}/{self.dummy_project_id}"])
+        self.assertTrue(auth.holds_mldsa_key())
+
+    def test_mldsa_token_signature_and_claims_are_validated(self):
+        auth = self._auth_with_keys(MLDSA_PUBLIC_JWK)
+        token = mldsa_token(session_claims(self.dummy_project_id))
+        signing_input, signature = token.rsplit(".", 1)
+        forged = unsigned_token(
+            {"alg": "ML-DSA-44", "kid": "mldsa-kid", "typ": "JWT"}, session_claims(self.dummy_project_id, sub="other")
+        )
+        with self.assertRaises(jwt.InvalidSignatureError):
+            auth.validate_session(f"{forged}.{signature}")
+        with self.assertRaises(jwt.InvalidSignatureError):
+            auth.validate_session(f"{signing_input}.{b64url(bytes(2420))}")
+
+        expired = mldsa_token(session_claims(self.dummy_project_id, exp=int(time.time()) - 60))
+        with self.assertRaises(AuthException) as cm:
+            auth.validate_session(expired)
+        self.assertEqual(cm.exception.status_code, 401)
+        with self.assertRaises(jwt.InvalidAudienceError):
+            auth.validate_session(mldsa_token(session_claims(self.dummy_project_id, aud="other")))
+        project_aud = mldsa_token(session_claims(self.dummy_project_id, aud=[self.dummy_project_id, "other"]))
+        self.assertEqual(auth.validate_session(project_aud)["userId"], "user-id")
+
+    def test_token_alg_must_match_key_alg(self):
+        auth = self._auth_with_keys(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK)
+        claims = session_claims(self.dummy_project_id)
+        rsa_pem = RSA_PRIVATE_KEY.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+        hs256_input = unsigned_token({"alg": "HS256", "kid": "rsa-kid", "typ": "JWT"}, claims)
+        tokens = {
+            "ML-DSA-44 token with an RS256 kid": mldsa_token(claims, kid="rsa-kid"),
+            "RS256 token with an ML-DSA-44 kid": rsa_token(claims, kid="mldsa-kid"),
+            "none": unsigned_token({"alg": "none", "kid": "rsa-kid", "typ": "JWT"}, claims) + ".",
+            "HS256 keyed with the RSA public key": (
+                f"{hs256_input}.{b64url(hmac.new(rsa_pem, hs256_input.encode(), hashlib.sha256).digest())}"
+            ),
+        }
+        for name, token in tokens.items():
+            with self.subTest(name):
+                self.assertRaises(AuthException, auth.validate_session, token)
+        self.assertEqual(auth.validate_session(rsa_token(claims))["userId"], "user-id")
+
+    def test_v3_keys_route_missing_falls_back_to_v2(self):
+        v3_answers = {
+            "404": (404, '{"errorCode":"E011004"}'),
+            "HTML page": (200, "<html><body>Not Found</body></html>"),
+            "JSON without keys": (200, '{"error":"not found"}'),
+        }
+        for name, v3 in v3_answers.items():
+            with self.subTest(name):
+                auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+                get, urls = self._keys_routes(v3, (200, self._key_set(RSA_PUBLIC_JWK)))
+                with get:
+                    res = auth.validate_session(rsa_token(session_claims(self.dummy_project_id)))
+                self.assertEqual(res["userId"], "user-id")
+                self.assertEqual(
+                    [url.removeprefix(common.DEFAULT_BASE_URL) for url in urls],
+                    [
+                        f"{EndpointsV3.public_key_path}/{self.dummy_project_id}",
+                        f"{EndpointsV2.public_key_path}/{self.dummy_project_id}",
+                    ],
+                )
+                self.assertFalse(auth.holds_mldsa_key())
+
+    def test_v3_keys_failure_or_empty_set_keeps_cached_keys(self):
+        for name, v3 in {"500": (500, "boom"), "empty keys": (200, '{"keys":[]}')}.items():
+            with self.subTest(name):
+                auth = self._auth_with_keys(MLDSA_PUBLIC_JWK)
+                get, urls = self._keys_routes(v3, (200, self._key_set(RSA_PUBLIC_JWK)))
+                with get:
+                    self.assertRaises(AuthException, auth._fetch_public_keys)
+                self.assertEqual(len(urls), 1)
+                self.assertIn("mldsa-kid", auth.public_keys)
+                self.assertTrue(auth.holds_mldsa_key())
+
+        auth = self._auth_with_keys(MLDSA_PUBLIC_JWK)
+        with patch("httpx.get", side_effect=httpx.ConnectError("down")) as mock_get:
+            self.assertRaises(httpx.ConnectError, auth._fetch_public_keys)
+        self.assertEqual(mock_get.call_count, 1)
+        self.assertIn("mldsa-kid", auth.public_keys)
+
+    def test_protocol_version_header_only_while_mldsa_key_cached(self):
+        client = DescopeClient(self.dummy_project_id)
+        auth_http, mgmt_http = client._auth_http_client, client._mgmt_http_client
+        self.assertNotIn(self.PROTOCOL_HEADER, auth_http.get_default_headers())
+
+        client._auth._load_public_keys(self._key_set(RSA_PUBLIC_JWK))
+        self.assertNotIn(self.PROTOCOL_HEADER, auth_http.get_default_headers())
+
+        client._auth._load_public_keys(self._key_set(RSA_PUBLIC_JWK, MLDSA_PUBLIC_JWK))
+        self.assertEqual(auth_http.get_default_headers()[self.PROTOCOL_HEADER], "2")
+        self.assertEqual(mgmt_http.get_default_headers()[self.PROTOCOL_HEADER], "2")
+        with patch("httpx.get") as mock_get:
+            mock_get.return_value = mock.Mock(is_success=True, status_code=200)
+            auth_http.get("/v1/auth/me")
+        self.assertEqual(mock_get.call_args.kwargs["headers"][self.PROTOCOL_HEADER], "2")
+
+        client._auth._load_public_keys(self._key_set(RSA_PUBLIC_JWK))
+        self.assertNotIn(self.PROTOCOL_HEADER, auth_http.get_default_headers())
+        self.assertNotIn(self.PROTOCOL_HEADER, mgmt_http.get_default_headers())
+
+    def test_protocol_version_header_never_sent_with_pinned_public_key(self):
+        for pinned in (RSA_PUBLIC_JWK, MLDSA_PUBLIC_JWK):
+            with self.subTest(pinned["alg"]):
+                client = DescopeClient(self.dummy_project_id, public_key=pinned)
+                client._auth._load_public_keys(self._key_set(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK))
+                self.assertNotIn(self.PROTOCOL_HEADER, client._auth_http_client.get_default_headers())
+                self.assertNotIn(self.PROTOCOL_HEADER, client._mgmt_http_client.get_default_headers())
+
+        # A pinned ML-DSA-44 key verifies without fetching keys
+        client = DescopeClient(self.dummy_project_id, public_key=MLDSA_PUBLIC_JWK)
+        with patch("httpx.get", side_effect=AssertionError("keys must not be fetched")):
+            res = client.validate_session(mldsa_token(session_claims(self.dummy_project_id)))
+        self.assertEqual(res["userId"], "user-id")
+
+    def test_mldsa_key_skipped_when_runtime_lacks_mldsa(self):
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        with patch("descope._auth_base.MLDSA44PublicKey", None):
+            auth._load_public_keys(self._key_set(MLDSA_PUBLIC_JWK, RSA_PUBLIC_JWK))
+        self.assertNotIn("mldsa-kid", auth.public_keys)
+        self.assertIn("rsa-kid", auth.public_keys)
+        self.assertFalse(auth.holds_mldsa_key())
+
+    def test_only_mldsa44_public_akp_keys_load(self):
+        without_pub = {k: v for k, v in MLDSA_PUBLIC_JWK.items() if k != "pub"}
+        invalid = {
+            "ML-DSA-65": dict(MLDSA_PUBLIC_JWK, alg="ML-DSA-65"),
+            "private key": dict(MLDSA_PUBLIC_JWK, priv=b64url(bytes(32))),
+            "short pub": dict(MLDSA_PUBLIC_JWK, pub=b64url(bytes(32))),
+            "missing pub": without_pub,
+            "EC kty with ML-DSA-44 alg": dict(self.public_key_dict, alg="ML-DSA-44"),
+        }
+        for name, jwk in invalid.items():
+            with self.subTest(name):
+                self.assertRaises(AuthException, Auth._validate_and_load_public_key, jwk)
+        kid, _, alg = Auth._validate_and_load_public_key(MLDSA_PUBLIC_JWK)
+        self.assertEqual((kid, alg), ("mldsa-kid", "ML-DSA-44"))
 
 
 if __name__ == "__main__":

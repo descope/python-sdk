@@ -28,6 +28,7 @@ from descope.flask import (
     set_cookie_on_response,
 )
 from tests.common import DescopeTest
+from tests.testutils import mldsa_token, rsa_token, session_claims
 
 
 class TestFlaskIntegration(DescopeTest):
@@ -62,6 +63,27 @@ class TestFlaskIntegration(DescopeTest):
 
         # Verify cookie was set (Flask sets cookies in headers)
         self.assertIsInstance(response, Response)
+
+    def test_set_cookie_on_response_never_cookies_mldsa_session_token(self):
+        cookie_data = {"domain": "", "maxAge": 3600, "path": "/"}
+        session_jwt = mldsa_token(session_claims("test-project-id"))
+        response = Response("test")
+        set_cookie_on_response(response, {"drn": SESSION_COOKIE_NAME, "jwt": session_jwt}, cookie_data)
+        set_cookie_on_response(response, {"drn": REFRESH_SESSION_COOKIE_NAME, "jwt": "refresh-jwt"}, cookie_data)
+
+        cookies = response.headers.getlist("Set-Cookie")
+        self.assertFalse(any(session_jwt in c for c in cookies))
+        self.assertTrue(any(c.startswith(f"{SESSION_COOKIE_NAME}=;") and "Max-Age=0" in c for c in cookies))
+        self.assertTrue(any(c.startswith(f"{REFRESH_SESSION_COOKIE_NAME}=refresh-jwt;") for c in cookies))
+
+    def test_set_cookie_on_response_cookies_classical_session_token(self):
+        session_jwt = rsa_token(session_claims("test-project-id"))
+        response = Response("test")
+        set_cookie_on_response(response, {"drn": SESSION_COOKIE_NAME, "jwt": session_jwt}, {"path": "/"})
+        self.assertEqual(
+            [c.split(";")[0] for c in response.headers.getlist("Set-Cookie")],
+            [f"{SESSION_COOKIE_NAME}={session_jwt}"],
+        )
 
     def test_otp_signup_decorator_success(self):
         """Test OTP signup decorator with valid data"""

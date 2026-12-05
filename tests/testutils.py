@@ -1,4 +1,11 @@
+import base64
+import json
+import time
 from ssl import SSLContext
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import mldsa, rsa
+from jwt.algorithms import RSAAlgorithm
 
 # Test fixtures: ES384 key + JWTs signed with kid=P2CuC9yv2UGtGI1o84gCZEb9qEQW
 PUBLIC_KEY_DICT = {
@@ -56,3 +63,41 @@ class SSLMatcher:
 
     def __repr__(self):
         return f"SSLMatcher(insecure={self._insecure})" if self._insecure else "SSLMatcher()"
+
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+# ML-DSA-44 and RS256 signing keys generated per test run, with their public JWKs
+MLDSA_PRIVATE_KEY = mldsa.MLDSA44PrivateKey.generate()
+MLDSA_PUBLIC_JWK = {
+    "kty": "AKP",
+    "alg": "ML-DSA-44",
+    "kid": "mldsa-kid",
+    "use": "sig",
+    "pub": b64url(MLDSA_PRIVATE_KEY.public_key().public_bytes_raw()),
+}
+RSA_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+RSA_PUBLIC_JWK = dict(
+    json.loads(RSAAlgorithm.to_jwk(RSA_PRIVATE_KEY.public_key())), kid="rsa-kid", alg="RS256", use="sig"
+)
+
+
+def session_claims(project_id: str, **overrides) -> dict:
+    now = int(time.time())
+    return {"drn": "DS", "sub": "user-id", "iss": project_id, "iat": now, "exp": now + 600, **overrides}
+
+
+def unsigned_token(header: dict, claims: dict) -> str:
+    """Return ``header.payload`` (the JWS signing input) for hand-built tokens."""
+    return f"{b64url(json.dumps(header).encode())}.{b64url(json.dumps(claims).encode())}"
+
+
+def mldsa_token(claims: dict, kid: str = "mldsa-kid") -> str:
+    signing_input = unsigned_token({"alg": "ML-DSA-44", "kid": kid, "typ": "JWT"}, claims)
+    return f"{signing_input}.{b64url(MLDSA_PRIVATE_KEY.sign(signing_input.encode()))}"
+
+
+def rsa_token(claims: dict, kid: str = "rsa-kid") -> str:
+    return jwt.encode(claims, RSA_PRIVATE_KEY, algorithm="RS256", headers={"kid": kid})

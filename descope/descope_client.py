@@ -100,6 +100,8 @@ class DescopeClient(DescopeClientBase):
 
         self._auth_http_client = auth_http_client
         self._mgmt_http_client = mgmt_http_client
+        auth_http_client.send_protocol_version = self._auth.holds_mldsa_key
+        mgmt_http_client.send_protocol_version = self._auth.holds_mldsa_key
 
         # Synchronous license handshake so the first management request after
         # construction can carry the x-descope-license header. Backend skips

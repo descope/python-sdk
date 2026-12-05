@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from http import HTTPStatus
 from typing import Iterable, Optional
 
 from descope._auth_base import AuthBase
@@ -11,6 +12,7 @@ from descope.common import (
     AccessKeyLoginOptions,
     EndpointsV1,
     EndpointsV2,
+    EndpointsV3,
 )
 from descope.exceptions import (
     ERROR_TYPE_INVALID_ARGUMENT,
@@ -54,8 +56,16 @@ class AuthAsync(AuthBase):
 
     async def _fetch_public_keys(self) -> None:
         """Fetch JWKS via async HTTP. Caller must hold ``lock_public_keys``."""
-        response = await self._http.get(f"{EndpointsV2.public_key_path}/{self.project_id}")
-        self._load_public_keys(response.text)
+        jwks_data = None
+        try:
+            jwks_data = (await self._http.get(f"{EndpointsV3.public_key_path}/{self.project_id}")).text
+        except AuthException as e:
+            if e.status_code != HTTPStatus.NOT_FOUND:
+                raise
+        # The v3 route is missing (404, or a non key set body such as an HTML page from an edge without it)
+        if jwks_data is None or not self._is_key_set(jwks_data):
+            jwks_data = (await self._http.get(f"{EndpointsV2.public_key_path}/{self.project_id}")).text
+        self._load_public_keys(jwks_data)
 
     async def ensure_keys(self, kid: str | None = None) -> None:
         """Pre-warm the JWKS cache.
