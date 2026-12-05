@@ -1,7 +1,7 @@
 # This is not part of the public API but a code helper
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class AuditBase:
@@ -20,7 +20,7 @@ class AuditBase:
             "projectId": a.get("projectId", ""),
             "userId": a.get("userId", ""),
             "action": a.get("action", ""),
-            "occurred": datetime.utcfromtimestamp(float(a.get("occurred", "0")) / 1000),
+            "occurred": datetime.fromtimestamp(float(a.get("occurred", "0")) / 1000, timezone.utc).replace(tzinfo=None),
             "device": a.get("device", ""),
             "method": a.get("method", ""),
             "geo": a.get("geo", ""),
