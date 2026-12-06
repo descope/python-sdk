@@ -359,7 +359,7 @@ class UserBase:
         if role_names is not None:
             res["roleNames"] = role_names
         if user_tenants is not None:
-            res["userTenants"] = associated_tenants_to_dict(user_tenants)
+            res["userTenantsList"] = {"items": associated_tenants_to_dict(user_tenants)}
         if picture is not None:
             res["picture"] = picture
         if custom_attributes is not None:
@@ -375,7 +375,7 @@ class UserBase:
         if test:
             res["test"] = test
         if family_associations is not None:
-            res["familyAssociations"] = associated_families_to_dict(family_associations)
+            res["familyAssociationsList"] = {"items": associated_families_to_dict(family_associations)}
         return res
 
     @staticmethod
