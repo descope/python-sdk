@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.20.0](https://github.com/descope/python-sdk/compare/descope-2.19.0...descope-2.20.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** verify ML-DSA-44 session tokens ([#1797](https://github.com/descope/python-sdk/issues/1797)) ([f7cc8d4](https://github.com/descope/python-sdk/commit/f7cc8d49d324e78787a30752607e886c30813ade))
+* **sso:** default FGA relations per SSO configuration ([#1789](https://github.com/descope/python-sdk/issues/1789)) ([c75d0df](https://github.com/descope/python-sdk/commit/c75d0df7677fa822ee09c6a3762773297e5f83e6))
+* support python 3.15 ([#1798](https://github.com/descope/python-sdk/issues/1798)) ([c046602](https://github.com/descope/python-sdk/commit/c046602b10be64894733a9de9cbf0161f1f25a49))
+* **third-party-app:** support token hook settings on create, update and patch ([#1793](https://github.com/descope/python-sdk/issues/1793)) ([904acfb](https://github.com/descope/python-sdk/commit/904acfb04fe89c36f0086ff5abab03a354961f46))
+
+
+### Bug Fixes
+
+* accept only session tokens in validate_session ([#1791](https://github.com/descope/python-sdk/issues/1791)) ([bdce26b](https://github.com/descope/python-sdk/commit/bdce26befd9e1aa748b98cf3795e9b5378493024))
+
 ## [2.19.0](https://github.com/descope/python-sdk/compare/descope-2.18.0...descope-2.19.0) (2026-11-26)
 
 
