@@ -154,7 +154,8 @@ class AccessKeyLoginOptions:
         custom_claims (dict): Optional, map of claims and their values that will be present in the JWT.
         selected_tenant (str): Optional, the tenant ID to set as the selected tenant in the JWT.
         resource (str): Optional, for an access key bound to a resource: one of the resource's URIs. It must
-            match exactly, or the exchange fails. The token audience is the resource's URIs either way.
+            match exactly, or the exchange fails. The token's aud is the resource's URIs either way. When no
+            audience is passed to exchange_access_key, this URI is used to validate the token's aud.
         """
         self.customClaims = custom_claims
         self.selectedTenant = selected_tenant

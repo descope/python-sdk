@@ -364,8 +364,10 @@ class DescopeClient(DescopeClientBase):
 
         Args:
         access_key (str): The access key
-        audience (str|Iterable[str]|None): Optional recipients that the JWT is intended for (must be equal to the 'aud' claim on the provided token)
-        login_options (AccessKeyLoginOptions): Optional advanced controls over login parameters
+        audience (str|Iterable[str]|None): Optional recipients that the JWT is intended for (must be equal to the 'aud' claim on the provided token).
+            For a key bound to a resource, the token's aud is the resource's URIs: pass one of them here, or set login_options.resource.
+        login_options (AccessKeyLoginOptions): Optional advanced controls over login parameters. When audience is not passed,
+            login_options.resource is used as the audience.
 
         Return dict includes the session token and all JWT claims
 

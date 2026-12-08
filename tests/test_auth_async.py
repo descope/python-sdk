@@ -18,10 +18,11 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import jwt
 import pytest
 
 from descope.auth_async import AuthAsync
-from descope.common import EndpointsV1, EndpointsV2, EndpointsV3
+from descope.common import AccessKeyLoginOptions, EndpointsV1, EndpointsV2, EndpointsV3
 from descope.descope_client_async import DescopeClientAsync
 from descope.exceptions import ERROR_TYPE_INVALID_TOKEN, AuthException
 from descope.http_client_async import HTTPClientAsync
@@ -454,6 +455,33 @@ class TestAuthAsyncValidate:
         try:
             with pytest.raises(AuthException):
                 await auth.validate_token("")
+        finally:
+            await http.aclose()
+
+
+class TestAuthAsyncAccessKeyResource:
+    @pytest.mark.asyncio
+    async def test_exchange_access_key_resource_audience(self):
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, http_client=http)
+        auth._load_public_keys(json.dumps({"keys": [RSA_PUBLIC_JWK]}))
+        uris = ["https://api.example.com", "https://api2.example.com"]
+        token = rsa_token(session_claims(PROJECT_ID, sub="key-id", aud=uris))
+        resp = MagicMock()
+        resp.json.return_value = {"sessionJwt": token}
+        try:
+            with patch.object(http, "post", AsyncMock(return_value=resp)):
+                res = await auth.exchange_access_key(
+                    "dummy access key", login_options=AccessKeyLoginOptions(resource="https://api2.example.com")
+                )
+                assert res["keyId"] == "key-id"
+
+                res = await auth.exchange_access_key("dummy access key", audience="https://api.example.com")
+                assert res["keyId"] == "key-id"
+
+                with pytest.raises(jwt.InvalidAudienceError) as exc_info:
+                    await auth.exchange_access_key("dummy access key")
+                assert "AccessKeyLoginOptions.resource" in str(exc_info.value)
         finally:
             await http.aclose()
 

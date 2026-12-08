@@ -748,32 +748,44 @@ class TestAuth(common.DescopeTest):
                 timeout=DEFAULT_TIMEOUT_SECONDS,
             )
 
-        # Test success flow with resource
-        with patch("httpx.post") as mock_post:
-            my_mock_response = mock.Mock()
-            my_mock_response.is_success = True
-            data = {"sessionJwt": valid_jwt_token}
-            my_mock_response.json.return_value = data
-            mock_post.return_value = my_mock_response
-            jwt_response = auth.exchange_access_key(
-                access_key=dummy_access_key,
+    def test_exchange_access_key_resource_audience(self):
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        auth._load_public_keys(json.dumps({"keys": [RSA_PUBLIC_JWK]}))
+        uris = ["https://api.example.com", "https://api2.example.com"]
+        token = rsa_token(session_claims(self.dummy_project_id, sub="key-id", aud=uris))
+
+        def exchange(**kwargs):
+            with patch("httpx.post") as mock_post:
+                mock_post.return_value.is_success = True
+                mock_post.return_value.json.return_value = {"sessionJwt": token}
+                return auth.exchange_access_key(access_key="dummy access key", **kwargs), mock_post
+
+        # The resource option is sent and used as the audience
+        res, mock_post = exchange(login_options=AccessKeyLoginOptions(resource="https://api2.example.com"))
+        self.assertEqual(res["keyId"], "key-id")
+        self.assertEqual(
+            mock_post.call_args.kwargs["json"],
+            {"loginOptions": {"resource": "https://api2.example.com"}},
+        )
+
+        # An explicit audience is used as is
+        res, _ = exchange(audience="https://api.example.com")
+        self.assertEqual(res["keyId"], "key-id")
+
+        # An explicit audience wins over the resource option
+        with self.assertRaises(jwt.InvalidAudienceError):
+            exchange(
+                audience="https://other.example.com",
                 login_options=AccessKeyLoginOptions(resource="https://api.example.com"),
             )
-            self.assertEqual(jwt_response["keyId"], "U2Cu0j0WPw3YOiPISJb52L0wUVMg")
 
-            mock_post.assert_called_with(
-                f"{common.DEFAULT_BASE_URL}{EndpointsV1.exchange_auth_access_key_path}",
-                headers={
-                    **common.default_headers,
-                    "Authorization": f"Bearer {self.dummy_project_id}:dummy access key",
-                    "x-descope-project-id": self.dummy_project_id,
-                },
-                params=None,
-                json={"loginOptions": {"resource": "https://api.example.com"}},
-                follow_redirects=False,
-                verify=SSLMatcher(),
-                timeout=DEFAULT_TIMEOUT_SECONDS,
-            )
+        # Neither: the error says how to fix it
+        with self.assertRaises(jwt.InvalidAudienceError) as cm:
+            exchange()
+        self.assertIn("pass audience", str(cm.exception))
+        with self.assertRaises(jwt.InvalidAudienceError) as cm:
+            exchange(login_options=AccessKeyLoginOptions(custom_claims={"k1": "v1"}))
+        self.assertIn("AccessKeyLoginOptions.resource", str(cm.exception))
 
     def test_exchange_token_success_and_empty_code(self):
         auth = Auth(

@@ -1071,10 +1071,14 @@ Exchange the access key and provide optional access key login options:
 loc = AccessKeyLoginOptions(custom_claims={"k1": "v1"})
 jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
 
-# For a key bound to a resource, you can pass one of the resource's URIs. It must match exactly,
-# or the exchange fails. The token's aud is the resource's URIs either way.
+# A key bound to a resource gets a token whose aud is the resource's URIs, so the token
+# must be validated against one of them. Pass one of the resource's URIs as the resource
+# option: it must match exactly, or the exchange fails, and it is then used as the audience.
 loc = AccessKeyLoginOptions(resource="https://api.example.com")
 jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
+
+# Without the resource option, pass the audience to validate against yourself.
+jwt_response = descope_client.exchange_access_key(access_key="accessKey", audience="https://api.example.com")
 ```
 
 ### Manage SSO Setting
