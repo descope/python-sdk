@@ -1059,11 +1059,12 @@ descope_client.mgmt.access_key.update(
     name="name",
     resource=AccessKeyResource("other-resource-id", ["read"]),
 )
-# Remove the resource, turning the key back into a regular key:
+# Remove the resource explicitly, turning the key back into a regular key. An empty
+# AccessKeyResource() or an empty scopes list never removes the resource.
 descope_client.mgmt.access_key.update(
     id="key-id",
     name="name",
-    resource=AccessKeyResource(),
+    remove_resource=True,
 )
 
 # Access keys can be deactivated to prevent usage. This can be undone using "activate".

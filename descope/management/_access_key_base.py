@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from descope.exceptions import ERROR_TYPE_INVALID_ARGUMENT, AuthException
 from descope.management.common import (
     AccessKeyResource,
     AssociatedTenant,
@@ -48,3 +49,20 @@ class AccessKeyBase:
         if resource is not None:
             body["resource"] = access_key_resource_to_dict(resource)
         return body
+
+    @staticmethod
+    def _apply_update_resource(
+        body: dict,
+        resource: Optional[AccessKeyResource],
+        remove_resource: bool,
+    ) -> None:
+        if remove_resource:
+            if resource is not None:
+                raise AuthException(
+                    400,
+                    ERROR_TYPE_INVALID_ARGUMENT,
+                    "remove_resource cannot be combined with resource",
+                )
+            body["removeResource"] = True
+        elif resource is not None:
+            body["resource"] = access_key_resource_to_dict(resource)

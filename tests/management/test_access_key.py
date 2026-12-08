@@ -277,7 +277,7 @@ class TestAccessKey:
                 client.mgmt.access_key.update(
                     "key-id",
                     name="new-name",
-                    resource=AccessKeyResource(),
+                    remove_resource=True,
                 )
             )
             assert result is None
@@ -294,10 +294,56 @@ class TestAccessKey:
                 json={
                     "id": "key-id",
                     "name": "new-name",
-                    "resource": {},
+                    "removeResource": True,
                 },
                 follow_redirects=False,
             )
+
+    async def test_update_empty_scopes_sent_as_empty_list(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            result = await client.invoke(
+                client.mgmt.access_key.update(
+                    "key-id",
+                    name="new-name",
+                    resource=AccessKeyResource(scopes=[]),
+                )
+            )
+            assert result is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_update_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "id": "key-id",
+                    "name": "new-name",
+                    "resource": {"scopes": []},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_update_remove_resource_with_resource_fails(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            with pytest.raises(AuthException) as exc:
+                await client.invoke(
+                    client.mgmt.access_key.update(
+                        "key-id",
+                        name="new-name",
+                        resource=AccessKeyResource(scopes=[]),
+                        remove_resource=True,
+                    )
+                )
+            assert exc.value.status_code == 400
+            mock_post.assert_not_called()
 
     async def test_update_without_resource(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")

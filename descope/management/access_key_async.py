@@ -8,7 +8,6 @@ from descope.management.common import (
     AccessKeyResource,
     AssociatedTenant,
     MgmtV1,
-    access_key_resource_to_dict,
 )
 
 
@@ -152,6 +151,7 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         permitted_ips: Optional[List[str]] = None,
         custom_attributes: Optional[dict] = None,
         resource: Optional[AccessKeyResource] = None,
+        remove_resource: bool = False,
     ):
         """
         Update an existing access key with the given various fields. IMPORTANT: id and name are mandatory fields.
@@ -166,8 +166,10 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         resource (AccessKeyResource): Optional, changes the resource the key is bound to. If not provided, the
             key's resource and scopes will not be overridden. `AccessKeyResource("resource-id", scopes)` binds the
             key to that resource (also for a key without one, which must then have no roles),
-            `AccessKeyResource(scopes=scopes)` replaces the scopes of the key's current resource, and an empty
-            `AccessKeyResource()` removes the resource, turning the key back into a regular key.
+            `AccessKeyResource(scopes=scopes)` replaces the scopes of the key's current resource. An empty scopes
+            list is sent as is and rejected for a key bound to a resource; it never removes the resource.
+        remove_resource (bool): Optional, removes the key's resource, turning it back into a regular key that can
+            have roles. Cannot be combined with resource.
 
         Raise:
         AuthException: raised if update operation fails
@@ -184,8 +186,7 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
             body["permittedIps"] = permitted_ips
         if custom_attributes is not None:
             body["customAttributes"] = custom_attributes
-        if resource is not None:
-            body["resource"] = access_key_resource_to_dict(resource)
+        self._apply_update_resource(body, resource, remove_resource)
         await self._http.post(
             MgmtV1.access_key_update_path,
             body=body,

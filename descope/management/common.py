@@ -601,21 +601,23 @@ class AccessKeyResource:
 
     On update, `AccessKeyResource("resource-id", scopes)` binds the key to that resource with those
     scopes (also for a key that is not bound to a resource yet, which must then have no roles),
-    `AccessKeyResource(scopes=scopes)` keeps the key's current resource and replaces its scopes, and an
-    empty `AccessKeyResource()` removes the resource, turning the key back into a regular key.
+    `AccessKeyResource(scopes=scopes)` keeps the key's current resource and replaces its scopes. A key
+    bound to a resource must keep at least one scope, so an empty scopes list is rejected. To remove the
+    resource, pass `remove_resource=True` to `update` instead.
     """
 
     def __init__(self, resource_id: Optional[str] = None, scopes: Optional[List[str]] = None):
         self.resource_id = resource_id
-        self.scopes = [] if scopes is None else scopes
+        self.scopes = scopes
 
 
 def access_key_resource_to_dict(resource: AccessKeyResource) -> dict:
-    # Empty fields are left out, so an empty resource is sent as {}, which removes the resource on update
+    # Scopes are sent whenever they are set, so an explicitly empty list reaches the server as [] (and is
+    # rejected there for a resource-bound key) instead of being dropped
     body: dict = {}
     if resource.resource_id:
         body["id"] = resource.resource_id
-    if resource.scopes:
+    if resource.scopes is not None:
         body["scopes"] = resource.scopes
     return body
 
