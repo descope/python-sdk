@@ -597,17 +597,27 @@ class AccessKeyResource:
     Binds an access key to one resource and a selection of the resource's permission scopes.
     Every exchange of the key puts the permissions the selected scopes resolve to in the session
     token (for a key bound to a user, capped by the user's current permissions), with the token's
-    `aud` set to the resource's URIs. A key bound to a resource has no roles, and the resource
-    cannot be changed after the key is created.
+    `aud` set to the resource's URIs. A key bound to a resource has no roles.
+
+    On update, `AccessKeyResource("resource-id", scopes)` binds the key to that resource with those
+    scopes (also for a key that is not bound to a resource yet, which must then have no roles),
+    `AccessKeyResource(scopes=scopes)` keeps the key's current resource and replaces its scopes, and an
+    empty `AccessKeyResource()` removes the resource, turning the key back into a regular key.
     """
 
-    def __init__(self, resource_id: str, scopes: Optional[List[str]] = None):
+    def __init__(self, resource_id: Optional[str] = None, scopes: Optional[List[str]] = None):
         self.resource_id = resource_id
         self.scopes = [] if scopes is None else scopes
 
 
 def access_key_resource_to_dict(resource: AccessKeyResource) -> dict:
-    return {"id": resource.resource_id, "scopes": resource.scopes}
+    # Empty fields are left out, so an empty resource is sent as {}, which removes the resource on update
+    body: dict = {}
+    if resource.resource_id:
+        body["id"] = resource.resource_id
+    if resource.scopes:
+        body["scopes"] = resource.scopes
+    return body
 
 
 class AssociatedFamily:

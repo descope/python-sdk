@@ -1019,8 +1019,7 @@ cleartext = create_resp["cleartext"] # make sure to save the returned cleartext 
 # An access key can be bound to a resource and a selection of the resource's permission scopes.
 # Every exchange puts the permissions the selected scopes resolve to in the session token, with
 # the token's aud set to the resource's URIs. For a key bound to a user, the permissions are capped
-# by the user's current permissions. A key bound to a resource has no roles, and its resource
-# cannot be changed after creation.
+# by the user's current permissions. A key bound to a resource has no roles.
 create_resp = descope_client.mgmt.access_key.create(
     name="name",
     user_id="user-id",
@@ -1047,12 +1046,24 @@ descope_client.mgmt.access_key.update(
     custom_attributes={'attrName': 'attrValue'},
 )
 
-# For a key bound to a resource, the selected permission scopes can be replaced on update.
-# The resource itself cannot be changed.
+# Update can change the key's resource. Leaving it out keeps the resource and scopes as they are.
+# Replace the scopes of the key's current resource:
 descope_client.mgmt.access_key.update(
     id="key-id",
     name="name",
-    resource_scopes=["read"],
+    resource=AccessKeyResource(scopes=["read"]),
+)
+# Bind the key to another resource (or a key without roles to a resource):
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    resource=AccessKeyResource("other-resource-id", ["read"]),
+)
+# Remove the resource, turning the key back into a regular key:
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    resource=AccessKeyResource(),
 )
 
 # Access keys can be deactivated to prevent usage. This can be undone using "activate".

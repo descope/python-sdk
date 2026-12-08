@@ -217,7 +217,7 @@ class TestAccessKey:
                 client.mgmt.access_key.update(
                     "key-id",
                     name="new-name",
-                    resource_scopes=["read"],
+                    resource=AccessKeyResource(scopes=["read"]),
                 )
             )
             assert result is None
@@ -235,6 +235,94 @@ class TestAccessKey:
                     "id": "key-id",
                     "name": "new-name",
                     "resource": {"scopes": ["read"]},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_update_change_resource(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            result = await client.invoke(
+                client.mgmt.access_key.update(
+                    "key-id",
+                    name="new-name",
+                    resource=AccessKeyResource("res2", ["read", "write"]),
+                )
+            )
+            assert result is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_update_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "id": "key-id",
+                    "name": "new-name",
+                    "resource": {"id": "res2", "scopes": ["read", "write"]},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_update_remove_resource(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            result = await client.invoke(
+                client.mgmt.access_key.update(
+                    "key-id",
+                    name="new-name",
+                    resource=AccessKeyResource(),
+                )
+            )
+            assert result is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_update_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "id": "key-id",
+                    "name": "new-name",
+                    "resource": {},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_update_without_resource(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            result = await client.invoke(
+                client.mgmt.access_key.update(
+                    "key-id",
+                    name="new-name",
+                )
+            )
+            assert result is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_update_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "id": "key-id",
+                    "name": "new-name",
                 },
                 follow_redirects=False,
             )
