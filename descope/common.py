@@ -147,9 +147,18 @@ class AccessKeyLoginOptions:
         self,
         custom_claims: Optional[dict] = None,
         selected_tenant: Optional[str] = None,
+        resource: Optional[str] = None,
     ):
+        """
+        Args:
+        custom_claims (dict): Optional, map of claims and their values that will be present in the JWT.
+        selected_tenant (str): Optional, the tenant ID to set as the selected tenant in the JWT.
+        resource (str): Optional, for an access key bound to a resource: one of the resource's URIs. It must
+            match exactly, or the exchange fails. The token audience is the resource's URIs either way.
+        """
         self.customClaims = custom_claims
         self.selectedTenant = selected_tenant
+        self.resource = resource
 
 
 def validate_refresh_token_provided(login_options: Optional[LoginOptions] = None, refresh_token: Optional[str] = None):

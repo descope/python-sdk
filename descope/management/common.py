@@ -592,6 +592,24 @@ def associated_tenants_to_dict(associated_tenants: List[AssociatedTenant]) -> li
     return associated_tenant_list
 
 
+class AccessKeyResource:
+    """
+    Binds an access key to one resource and a selection of the resource's permission scopes.
+    Every exchange of the key puts the permissions the selected scopes resolve to in the session
+    token (for a key bound to a user, capped by the user's current permissions), with the token's
+    `aud` set to the resource's URIs. A key bound to a resource has no roles, and the resource
+    cannot be changed after the key is created.
+    """
+
+    def __init__(self, resource_id: str, scopes: Optional[List[str]] = None):
+        self.resource_id = resource_id
+        self.scopes = [] if scopes is None else scopes
+
+
+def access_key_resource_to_dict(resource: AccessKeyResource) -> dict:
+    return {"id": resource.resource_id, "scopes": resource.scopes}
+
+
 class AssociatedFamily:
     """
     Represents a family association for a User. The family_id is required to denote which family

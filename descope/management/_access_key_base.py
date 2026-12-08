@@ -3,7 +3,12 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from descope.management.common import AssociatedTenant, associated_tenants_to_dict
+from descope.management.common import (
+    AccessKeyResource,
+    AssociatedTenant,
+    access_key_resource_to_dict,
+    associated_tenants_to_dict,
+)
 
 
 class AccessKeyBase:
@@ -27,8 +32,9 @@ class AccessKeyBase:
         description: Optional[str] = None,
         permitted_ips: Optional[List[str]] = None,
         custom_attributes: Optional[dict] = None,
+        resource: Optional[AccessKeyResource] = None,
     ) -> dict:
-        return {
+        body = {
             "name": name,
             "expireTime": expire_time,
             "roleNames": role_names,
@@ -39,3 +45,6 @@ class AccessKeyBase:
             "permittedIps": permitted_ips,
             "customAttributes": custom_attributes,
         }
+        if resource is not None:
+            body["resource"] = access_key_resource_to_dict(resource)
+        return body

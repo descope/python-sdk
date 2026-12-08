@@ -1,6 +1,6 @@
 import pytest
 
-from descope import AssociatedTenant, AuthException
+from descope import AccessKeyResource, AssociatedTenant, AuthException
 from descope.management.common import MgmtV1
 from tests.common import DEFAULT_BASE_URL, default_headers
 from tests.conftest import PROJECT_ID, assert_http_called, make_response
@@ -58,6 +58,47 @@ class TestAccessKey:
                     "description": "this is my access key",
                     "permittedIps": ["10.0.0.1", "192.168.1.0/24"],
                     "customAttributes": {"attr1": "value1"},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_create_with_resource(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        resource_key = {
+            "id": "ak1",
+            "resource": {"id": "res1", "scopes": ["read", "write"]},
+        }
+        with client.mock_mgmt_post(make_response({"key": resource_key, "cleartext": "abc"})) as mock_post:
+            resp = await client.invoke(
+                client.mgmt.access_key.create(
+                    name="key-name",
+                    user_id="userid",
+                    resource=AccessKeyResource("res1", ["read", "write"]),
+                )
+            )
+            assert resp["key"]["resource"] == {"id": "res1", "scopes": ["read", "write"]}
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_create_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "name": "key-name",
+                    "expireTime": 0,
+                    "roleNames": [],
+                    "keyTenants": [],
+                    "userId": "userid",
+                    "customClaims": None,
+                    "description": None,
+                    "permittedIps": None,
+                    "customAttributes": None,
+                    "resource": {"id": "res1", "scopes": ["read", "write"]},
                 },
                 follow_redirects=False,
             )
@@ -164,6 +205,36 @@ class TestAccessKey:
                     "customClaims": {"k1": "v1"},
                     "permittedIps": ["192.168.1.1"],
                     "customAttributes": {"attr1": "value1"},
+                },
+                follow_redirects=False,
+            )
+
+    async def test_update_resource_scopes(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            result = await client.invoke(
+                client.mgmt.access_key.update(
+                    "key-id",
+                    name="new-name",
+                    resource_scopes=["read"],
+                )
+            )
+            assert result is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.access_key_update_path}",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={
+                    "id": "key-id",
+                    "name": "new-name",
+                    "resource": {"scopes": ["read"]},
                 },
                 follow_redirects=False,
             )

@@ -1016,6 +1016,17 @@ create_resp = descope_client.mgmt.access_key.create(
 key = create_resp["key"]
 cleartext = create_resp["cleartext"] # make sure to save the returned cleartext securely. It will not be returned again.
 
+# An access key can be bound to a resource and a selection of the resource's permission scopes.
+# Every exchange puts the permissions the selected scopes resolve to in the session token, with
+# the token's aud set to the resource's URIs. For a key bound to a user, the permissions are capped
+# by the user's current permissions. A key bound to a resource has no roles, and its resource
+# cannot be changed after creation.
+create_resp = descope_client.mgmt.access_key.create(
+    name="name",
+    user_id="user-id",
+    resource=AccessKeyResource("resource-id", ["read", "write"]),
+)
+
 # Load a specific access key
 access_key_resp = descope_client.mgmt.access_key.load("key-id")
 access_key = access_key_resp["key"]
@@ -1036,6 +1047,14 @@ descope_client.mgmt.access_key.update(
     custom_attributes={'attrName': 'attrValue'},
 )
 
+# For a key bound to a resource, the selected permission scopes can be replaced on update.
+# The resource itself cannot be changed.
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    resource_scopes=["read"],
+)
+
 # Access keys can be deactivated to prevent usage. This can be undone using "activate".
 descope_client.mgmt.access_key.deactivate("key-id")
 
@@ -1050,6 +1069,11 @@ Exchange the access key and provide optional access key login options:
 
 ```python
 loc = AccessKeyLoginOptions(custom_claims={"k1": "v1"})
+jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
+
+# For a key bound to a resource, you can pass one of the resource's URIs. It must match exactly,
+# or the exchange fails. The token's aud is the resource's URIs either way.
+loc = AccessKeyLoginOptions(resource="https://api.example.com")
 jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
 ```
 
