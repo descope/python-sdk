@@ -787,6 +787,30 @@ class TestAuth(common.DescopeTest):
             exchange(login_options=AccessKeyLoginOptions(custom_claims={"k1": "v1"}))
         self.assertIn("AccessKeyLoginOptions.resource", str(cm.exception))
 
+    def test_exchange_access_key_resource_option_on_key_without_resource(self):
+        # The server ignores the resource option for a key that is not bound to a resource and
+        # returns a regular token, which does not carry the resource URI in its aud
+        auth = Auth(self.dummy_project_id, http_client=self.make_http_client())
+        auth._load_public_keys(json.dumps({"keys": [RSA_PUBLIC_JWK]}))
+        loc = AccessKeyLoginOptions(resource="https://api.example.com")
+        for claims in (
+            session_claims(self.dummy_project_id, sub="key-id"),
+            session_claims(self.dummy_project_id, sub="key-id", aud=self.dummy_project_id),
+        ):
+            with patch("httpx.post") as mock_post:
+                mock_post.return_value.is_success = True
+                mock_post.return_value.json.return_value = {"sessionJwt": rsa_token(claims)}
+                with self.assertRaises(jwt.InvalidAudienceError) as cm:
+                    auth.exchange_access_key(access_key="dummy access key", login_options=loc)
+            self.assertIn("not bound to a resource", str(cm.exception))
+
+            # Without the resource option the same token is accepted
+            with patch("httpx.post") as mock_post:
+                mock_post.return_value.is_success = True
+                mock_post.return_value.json.return_value = {"sessionJwt": rsa_token(claims)}
+                res = auth.exchange_access_key(access_key="dummy access key")
+            self.assertEqual(res["keyId"], "key-id")
+
     def test_exchange_token_success_and_empty_code(self):
         auth = Auth(
             self.dummy_project_id,

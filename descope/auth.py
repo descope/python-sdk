@@ -78,10 +78,11 @@ class Auth(AuthBase):
                 user_jwt=False,
                 audience=validation_audience,
             )
-        except jwt.InvalidAudienceError as e:
-            if validation_audience is not None:
+        except (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError) as e:
+            # An explicit audience is the caller's choice, so its error is left as is
+            if audience is not None:
                 raise
-            raise self._access_key_audience_error(e) from e
+            raise self._access_key_audience_error(e, login_options) from e
 
     def _fetch_public_keys(self) -> None:
         # This function called under mutex protection so no need to acquire it once again

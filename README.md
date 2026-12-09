@@ -1053,14 +1053,16 @@ descope_client.mgmt.access_key.update(
     name="name",
     resource=AccessKeyResource(scopes=["read"]),
 )
-# Bind the key to another resource (or a key without roles to a resource):
+# Bind the key to another resource (or a key without roles to a resource). update cannot change roles,
+# so a key that has roles cannot be bound to a resource; create a new key with the resource instead:
 descope_client.mgmt.access_key.update(
     id="key-id",
     name="name",
     resource=AccessKeyResource("other-resource-id", ["read"]),
 )
-# Remove the resource explicitly, turning the key back into a regular key. An empty
-# AccessKeyResource() or an empty scopes list never removes the resource.
+# Remove the resource explicitly, turning the key back into a regular key without roles (update
+# cannot add roles). Not allowed for a key bound to a user. An empty AccessKeyResource() or an
+# empty scopes list never removes the resource.
 descope_client.mgmt.access_key.update(
     id="key-id",
     name="name",

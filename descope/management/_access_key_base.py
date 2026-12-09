@@ -63,6 +63,15 @@ class AccessKeyBase:
                     ERROR_TYPE_INVALID_ARGUMENT,
                     "remove_resource cannot be combined with resource",
                 )
-            body["removeResource"] = True
+            # An empty resource is how the API removes the key's resource
+            body["resource"] = {}
         elif resource is not None:
-            body["resource"] = access_key_resource_to_dict(resource)
+            resource_body = access_key_resource_to_dict(resource)
+            if not resource_body:
+                # Sent as is, an empty resource would remove the key's resource
+                raise AuthException(
+                    400,
+                    ERROR_TYPE_INVALID_ARGUMENT,
+                    "resource must have an id or scopes, pass remove_resource to remove the key's resource",
+                )
+            body["resource"] = resource_body

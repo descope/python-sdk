@@ -161,11 +161,13 @@ class AccessKey(AccessKeyBase, HTTPBase):
         custom_attributes (dict): Optional dictionary of custom attributes to update. If not provided, it will not be overridden.
         resource (AccessKeyResource): Optional, changes the resource the key is bound to. If not provided, the
             key's resource and scopes will not be overridden. `AccessKeyResource("resource-id", scopes)` binds the
-            key to that resource (also for a key without one, which must then have no roles),
-            `AccessKeyResource(scopes=scopes)` replaces the scopes of the key's current resource. An empty scopes
-            list is sent as is and rejected for a key bound to a resource; it never removes the resource.
-        remove_resource (bool): Optional, removes the key's resource, turning it back into a regular key that can
-            have roles. Cannot be combined with resource.
+            key to that resource, `AccessKeyResource(scopes=scopes)` replaces the scopes of the key's current
+            resource. An empty scopes list is sent as is and rejected; it never removes the resource. A key bound to
+            a resource has no roles, and this method cannot change roles: binding a key that has roles or tenant
+            roles to a resource is rejected, so create a new key with the resource instead.
+        remove_resource (bool): Optional, removes the key's resource, turning it back into a regular key. The key
+            is left without roles, and this method cannot add them, so create a new key when it needs roles.
+            Rejected for a key bound to a user. Cannot be combined with resource.
 
         Raise:
         AuthException: raised if update operation fails

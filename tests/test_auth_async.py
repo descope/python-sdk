@@ -485,6 +485,31 @@ class TestAuthAsyncAccessKeyResource:
         finally:
             await http.aclose()
 
+    @pytest.mark.asyncio
+    async def test_exchange_access_key_resource_option_on_key_without_resource(self):
+        # The server ignores the resource option for a key that is not bound to a resource and
+        # returns a regular token, which does not carry the resource URI in its aud
+        http = _make_http_client()
+        auth = AuthAsync(PROJECT_ID, http_client=http)
+        auth._load_public_keys(json.dumps({"keys": [RSA_PUBLIC_JWK]}))
+        loc = AccessKeyLoginOptions(resource="https://api.example.com")
+        try:
+            for claims in (
+                session_claims(PROJECT_ID, sub="key-id"),
+                session_claims(PROJECT_ID, sub="key-id", aud=PROJECT_ID),
+            ):
+                resp = MagicMock()
+                resp.json.return_value = {"sessionJwt": rsa_token(claims)}
+                with patch.object(http, "post", AsyncMock(return_value=resp)):
+                    with pytest.raises(jwt.InvalidAudienceError) as exc_info:
+                        await auth.exchange_access_key("dummy access key", login_options=loc)
+                    assert "not bound to a resource" in str(exc_info.value)
+
+                    res = await auth.exchange_access_key("dummy access key")
+                    assert res["keyId"] == "key-id"
+        finally:
+            await http.aclose()
+
 
 class TestAuthAsyncSessionFlows:
     @pytest.mark.asyncio

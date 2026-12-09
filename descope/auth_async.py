@@ -199,10 +199,11 @@ class AuthAsync(AuthBase):
                 user_jwt=False,
                 audience=validation_audience,
             )
-        except jwt.InvalidAudienceError as e:
-            if validation_audience is not None:
+        except (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError) as e:
+            # An explicit audience is the caller's choice, so its error is left as is
+            if audience is not None:
                 raise
-            raise self._access_key_audience_error(e) from e
+            raise self._access_key_audience_error(e, login_options) from e
 
     async def validate_token(self, token: str, audience: str | None | Iterable[str] = None) -> dict:
         """Public token-validation entrypoint (parity with ``Auth.validate_token``)."""

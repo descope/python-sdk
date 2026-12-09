@@ -602,8 +602,9 @@ class AccessKeyResource:
     On update, `AccessKeyResource("resource-id", scopes)` binds the key to that resource with those
     scopes (also for a key that is not bound to a resource yet, which must then have no roles),
     `AccessKeyResource(scopes=scopes)` keeps the key's current resource and replaces its scopes. A key
-    bound to a resource must keep at least one scope, so an empty scopes list is rejected. To remove the
-    resource, pass `remove_resource=True` to `update` instead.
+    bound to a resource must keep at least one scope, so an empty scopes list is rejected, and an
+    `AccessKeyResource()` with neither is rejected before it is sent. To remove the resource, pass
+    `remove_resource=True` to `update` instead.
     """
 
     def __init__(self, resource_id: Optional[str] = None, scopes: Optional[List[str]] = None):

@@ -294,7 +294,7 @@ class TestAccessKey:
                 json={
                     "id": "key-id",
                     "name": "new-name",
-                    "removeResource": True,
+                    "resource": {},
                 },
                 follow_redirects=False,
             )
@@ -340,6 +340,21 @@ class TestAccessKey:
                         name="new-name",
                         resource=AccessKeyResource(scopes=[]),
                         remove_resource=True,
+                    )
+                )
+            assert exc.value.status_code == 400
+            mock_post.assert_not_called()
+
+    async def test_update_empty_resource_fails(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            with pytest.raises(AuthException) as exc:
+                await client.invoke(
+                    client.mgmt.access_key.update(
+                        "key-id",
+                        name="new-name",
+                        resource=AccessKeyResource(),
                     )
                 )
             assert exc.value.status_code == 400
