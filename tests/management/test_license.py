@@ -43,6 +43,7 @@ class TestLicenseInfra:
         "fga_license, uri, expected",
         [
             ("enterprise", MgmtV1.fga_check, "enterprise"),
+            ("enterprise", MgmtV1.authz_schema_delete, "enterprise"),
             ("enterprise", MgmtV1.user_create_path, None),
             (None, MgmtV1.fga_check, None),
         ],

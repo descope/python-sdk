@@ -865,6 +865,7 @@ class TestDescopeClientAsyncFgaLicense:
         "fga_license, uri, expected",
         [
             ("enterprise", "/v1/mgmt/fga/check", "enterprise"),
+            ("enterprise", "/v1/mgmt/authz/schema/delete", "enterprise"),
             ("enterprise", "/v1/mgmt/user/create", None),
             (None, "/v1/mgmt/fga/check", None),
         ],
