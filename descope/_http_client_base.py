@@ -261,6 +261,8 @@ class HTTPClientBase:
         # Sent in the x-descope-license header so Cloudflare can apply the right
         # rate limit bucket per customer tier.
         self.rate_limit_tier: str | None = None
+        # Sent as x-descope-fga-license on FGA management requests only.
+        self.fga_license_type: str | None = None
         # Set by the client to send x-descope-protocol-version: 2 while the cached keys include an ML-DSA-44 key
         self.send_protocol_version: Callable[[], bool] | None = None
 
@@ -321,7 +323,7 @@ class HTTPClientBase:
             response.text,
         )
 
-    def _get_default_headers(self, pswd: str | None = None):
+    def _get_default_headers(self, pswd: str | None = None, uri: str | None = None):
         headers = _default_headers.copy()
         headers["x-descope-project-id"] = self.project_id
         bearer = self.project_id
@@ -332,6 +334,8 @@ class HTTPClientBase:
         headers["Authorization"] = f"Bearer {bearer}"
         if self.rate_limit_tier:
             headers["x-descope-license"] = self.rate_limit_tier
+        if self.fga_license_type and uri and "/mgmt/fga/" in uri:
+            headers["x-descope-fga-license"] = self.fga_license_type
         if self.send_protocol_version is not None and self.send_protocol_version():
             headers["x-descope-protocol-version"] = "2"
         return headers
