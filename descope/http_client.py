@@ -49,7 +49,7 @@ class HTTPClient(HTTPClientBase):
         response = self._execute_with_retry(
             lambda: httpx.get(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 params=params,
                 follow_redirects=cast(bool, allow_redirects),
                 verify=self.client_verify,
@@ -73,7 +73,7 @@ class HTTPClient(HTTPClientBase):
         response = self._execute_with_retry(
             lambda: httpx.post(
                 f"{base_url or self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 verify=self.client_verify,
@@ -97,7 +97,7 @@ class HTTPClient(HTTPClientBase):
         response = self._execute_with_retry(
             lambda: httpx.put(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 verify=self.client_verify,
@@ -121,7 +121,7 @@ class HTTPClient(HTTPClientBase):
         response = self._execute_with_retry(
             lambda: httpx.patch(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 verify=self.client_verify,
@@ -145,7 +145,7 @@ class HTTPClient(HTTPClientBase):
             lambda: httpx.delete(
                 f"{self.base_url}{uri}",
                 params=params,
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 follow_redirects=False,
                 verify=self.client_verify,
                 timeout=self.timeout_seconds,

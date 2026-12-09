@@ -58,7 +58,7 @@ class HTTPClientAsync(HTTPClientBase):
         response = await self._async_execute_with_retry(
             lambda: self._async_client.get(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 params=params,
                 follow_redirects=cast(bool, allow_redirects),
             )
@@ -80,7 +80,7 @@ class HTTPClientAsync(HTTPClientBase):
         response = await self._async_execute_with_retry(
             lambda: self._async_client.post(
                 f"{base_url or self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 params=params,
@@ -102,7 +102,7 @@ class HTTPClientAsync(HTTPClientBase):
         response = await self._async_execute_with_retry(
             lambda: self._async_client.put(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 params=params,
@@ -124,7 +124,7 @@ class HTTPClientAsync(HTTPClientBase):
         response = await self._async_execute_with_retry(
             lambda: self._async_client.patch(
                 f"{self.base_url}{uri}",
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 json=body,
                 follow_redirects=False,
                 params=params,
@@ -146,7 +146,7 @@ class HTTPClientAsync(HTTPClientBase):
             lambda: self._async_client.delete(
                 f"{self.base_url}{uri}",
                 params=params,
-                headers=self._get_default_headers(pswd),
+                headers=self._get_default_headers(pswd, uri),
                 follow_redirects=False,
             )
         )

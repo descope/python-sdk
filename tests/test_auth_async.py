@@ -25,6 +25,7 @@ from descope.common import EndpointsV1, EndpointsV2, EndpointsV3
 from descope.descope_client_async import DescopeClientAsync
 from descope.exceptions import ERROR_TYPE_INVALID_TOKEN, AuthException
 from descope.http_client_async import HTTPClientAsync
+from tests.conftest import make_response
 from tests.testutils import (
     MLDSA_PUBLIC_JWK,
     PUBLIC_KEY_DICT,
@@ -828,6 +829,63 @@ class TestDescopeClientAsyncLicenseHandshake:
                 await client.aopen()
                 await client.aopen()
             assert async_get.call_count == 1
+        finally:
+            await client.aclose()
+
+
+class TestDescopeClientAsyncFgaLicense:
+    @pytest.mark.asyncio
+    async def test_fga_license_parsed_from_handshake(self):
+        license_resp = make_response({"rateLimitTier": "free", "fgaLicenseType": "enterprise"})
+        with patch.object(httpx.AsyncClient, "get", AsyncMock(return_value=license_resp)):
+            async with DescopeClientAsync(
+                PROJECT_ID,
+                public_key=PUBLIC_KEY_DICT,
+                management_key="dummy-mgmt-key",
+                base_url="https://example.com",
+            ) as client:
+                assert client._mgmt_http.rate_limit_tier == "free"
+                assert client._mgmt_http.fga_license_type == "enterprise"
+
+    @pytest.mark.asyncio
+    async def test_fga_license_absent_from_handshake(self):
+        license_resp = make_response({"rateLimitTier": "free"})
+        with patch.object(httpx.AsyncClient, "get", AsyncMock(return_value=license_resp)):
+            async with DescopeClientAsync(
+                PROJECT_ID,
+                public_key=PUBLIC_KEY_DICT,
+                management_key="dummy-mgmt-key",
+                base_url="https://example.com",
+            ) as client:
+                assert client._mgmt_http.rate_limit_tier == "free"
+                assert client._mgmt_http.fga_license_type is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "fga_license, uri, expected",
+        [
+            ("enterprise", "/v1/mgmt/fga/check", "enterprise"),
+            ("enterprise", "/v1/mgmt/authz/schema/delete", "enterprise"),
+            ("enterprise", "/v1/mgmt/user/create", None),
+            (None, "/v1/mgmt/fga/check", None),
+        ],
+    )
+    async def test_fga_license_header(self, fga_license, uri, expected):
+        client = DescopeClientAsync(
+            PROJECT_ID,
+            public_key=PUBLIC_KEY_DICT,
+            management_key="dummy-mgmt-key",
+            base_url="https://example.com",
+        )
+        # Skip the lazy handshake.
+        client._license_attempted = True
+        client._mgmt_http.fga_license_type = fga_license
+        try:
+            with patch.object(
+                client._mgmt_http._async_client, "post", AsyncMock(return_value=make_response())
+            ) as mock_post:
+                await client._mgmt_http.post(uri, body={})
+            assert mock_post.call_args.kwargs["headers"].get("x-descope-fga-license") == expected
         finally:
             await client.aclose()
 

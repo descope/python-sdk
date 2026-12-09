@@ -25,6 +25,36 @@ class TestLicenseInfra:
         headers = client._mgmt_http_client._get_default_headers()
         assert "x-descope-license" not in headers
 
+    def test_fga_license_parsed_from_handshake(self):
+        resp = make_response({"rateLimitTier": "tier2", "fgaLicenseType": "enterprise"})
+        with mock.patch("httpx.get", return_value=resp):
+            client = DescopeClient(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+        assert client._mgmt_http_client.rate_limit_tier == "tier2"
+        assert client._mgmt_http_client.fga_license_type == "enterprise"
+
+    def test_fga_license_empty_in_handshake(self):
+        resp = make_response({"rateLimitTier": "tier2", "fgaLicenseType": ""})
+        with mock.patch("httpx.get", return_value=resp):
+            client = DescopeClient(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+        assert client._mgmt_http_client.rate_limit_tier == "tier2"
+        assert client._mgmt_http_client.fga_license_type is None
+
+    @pytest.mark.parametrize(
+        "fga_license, uri, expected",
+        [
+            ("enterprise", MgmtV1.fga_check, "enterprise"),
+            ("enterprise", MgmtV1.authz_schema_delete, "enterprise"),
+            ("enterprise", MgmtV1.user_create_path, None),
+            (None, MgmtV1.fga_check, None),
+        ],
+    )
+    def test_fga_license_header(self, fga_license, uri, expected):
+        client = DescopeClient(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+        client._mgmt_http_client.fga_license_type = fga_license
+        with mock.patch("httpx.post", return_value=make_response()) as mock_post:
+            client._mgmt_http_client.post(uri, body={})
+        assert mock_post.call_args.kwargs["headers"].get("x-descope-fga-license") == expected
+
 
 # Parametrized async-style tests for management API behavior
 @pytest.mark.asyncio

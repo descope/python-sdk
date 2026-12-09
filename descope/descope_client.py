@@ -126,9 +126,13 @@ class DescopeClient(DescopeClientBase):
                     response.status_code,
                 )
                 return
-            tier = response.json().get("rateLimitTier")
+            data = response.json()
+            tier = data.get("rateLimitTier")
             if tier:
                 mgmt_http.rate_limit_tier = tier
+            fga_license = data.get("fgaLicenseType")
+            if fga_license:
+                mgmt_http.fga_license_type = fga_license
         except Exception as e:
             logger.warning("License handshake failed: %s", e)
 
