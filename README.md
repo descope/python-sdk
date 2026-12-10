@@ -4,12 +4,12 @@
 
 | Name                                                    |    Stmts |     Miss |   Cover |   Missing |
 |-------------------------------------------------------- | -------: | -------: | ------: | --------: |
-| descope/\_auth\_base.py                                 |      287 |        1 |     99% |       217 |
+| descope/\_auth\_base.py                                 |      297 |        1 |     99% |       218 |
 | descope/\_authmethod\_base.py                           |       13 |        1 |     92% |        15 |
 | descope/\_client\_base.py                               |       97 |        3 |     97% |49, 150, 200 |
 | descope/\_http\_base.py                                 |       11 |        1 |     91% |         8 |
-| descope/auth.py                                         |       96 |        3 |     97% |93, 144, 180 |
-| descope/auth\_async.py                                  |      125 |        1 |     99% |       168 |
+| descope/auth.py                                         |      103 |        3 |     97% |102, 153, 189 |
+| descope/auth\_async.py                                  |      132 |        2 |     98% |  170, 205 |
 | descope/authmethod/\_enchantedlink\_base.py             |       64 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_magiclink\_base.py                 |       61 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_otp\_base.py                       |       64 |        7 |     89% |60, 97, 99, 101, 124, 126, 128 |
@@ -29,7 +29,7 @@
 | descope/management/\_user\_base.py                      |      200 |       12 |     94% |38, 126-131, 197, 257, 307, 309, 311 |
 | descope/management/audit.py                             |       49 |       11 |     78% |75, 77, 79, 81, 83, 85, 87, 89, 91, 93, 95 |
 | descope/management/audit\_async.py                      |       49 |       11 |     78% |77, 79, 81, 83, 85, 87, 89, 91, 93, 95, 97 |
-| descope/management/common.py                            |      548 |        1 |     99% |        86 |
+| descope/management/common.py                            |      559 |        1 |     99% |        86 |
 | descope/management/group.py                             |       24 |        2 |     92% |  104, 154 |
 | descope/management/group\_async.py                      |       25 |        2 |     92% |  108, 158 |
 | descope/management/outbound\_application.py             |      117 |        1 |     99% |       626 |
@@ -38,7 +38,7 @@
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
 | descope/management/user.py                              |      329 |        4 |     99% |831, 1207, 1209, 1211 |
 | descope/management/user\_async.py                       |      330 |        4 |     99% |836, 1212, 1214, 1216 |
-|                                               **TOTAL** | **7047** |  **108** | **98%** |           |
+|                                               **TOTAL** | **7100** |  **109** | **98%** |           |
 
 78 files skipped due to complete coverage.
 
