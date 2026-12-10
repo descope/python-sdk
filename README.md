@@ -1019,10 +1019,10 @@ cleartext = create_resp["cleartext"] # make sure to save the returned cleartext 
 # An access key can be bound to a resource and a selection of the resource's permission scopes.
 # Every exchange puts the permissions the selected scopes resolve to in the session token, with
 # the token's aud set to the resource's URIs. For a key bound to a user, the permissions are capped
-# by the user's current permissions. A key bound to a resource has no roles.
+# by the user's current permissions. A key bound to a resource has no roles. To bind the key to a
+# user too, add user_id="user-id"; the resource of such a key can't be removed later.
 create_resp = descope_client.mgmt.access_key.create(
     name="name",
-    user_id="user-id",
     resource=AccessKeyResource("resource-id", ["read", "write"]),
 )
 
