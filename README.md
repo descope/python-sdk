@@ -1016,6 +1016,16 @@ create_resp = descope_client.mgmt.access_key.create(
 key = create_resp["key"]
 cleartext = create_resp["cleartext"] # make sure to save the returned cleartext securely. It will not be returned again.
 
+# An access key can be bound to a resource and a selection of the resource's permission scopes.
+# Every exchange puts the permissions the selected scopes resolve to in the session token, with
+# the token's aud set to the resource's URIs. For a key bound to a user, the permissions are capped
+# by the user's current permissions. A key bound to a resource has no roles.
+create_resp = descope_client.mgmt.access_key.create(
+    name="name",
+    user_id="user-id",
+    resource=AccessKeyResource("resource-id", ["read", "write"]),
+)
+
 # Load a specific access key
 access_key_resp = descope_client.mgmt.access_key.load("key-id")
 access_key = access_key_resp["key"]
@@ -1036,6 +1046,29 @@ descope_client.mgmt.access_key.update(
     custom_attributes={'attrName': 'attrValue'},
 )
 
+# Update can change the key's resource. Leaving it out keeps the resource and scopes as they are.
+# Replace the scopes of the key's current resource:
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    resource=AccessKeyResource(scopes=["read"]),
+)
+# Bind the key to another resource (or a key without roles to a resource). update cannot change roles,
+# so a key that has roles cannot be bound to a resource; create a new key with the resource instead:
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    resource=AccessKeyResource("other-resource-id", ["read"]),
+)
+# Remove the resource explicitly, turning the key back into a regular key without roles (update
+# cannot add roles). Not allowed for a key bound to a user. An empty AccessKeyResource() or an
+# empty scopes list never removes the resource.
+descope_client.mgmt.access_key.update(
+    id="key-id",
+    name="name",
+    remove_resource=True,
+)
+
 # Access keys can be deactivated to prevent usage. This can be undone using "activate".
 descope_client.mgmt.access_key.deactivate("key-id")
 
@@ -1051,6 +1084,15 @@ Exchange the access key and provide optional access key login options:
 ```python
 loc = AccessKeyLoginOptions(custom_claims={"k1": "v1"})
 jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
+
+# A key bound to a resource gets a token whose aud is the resource's URIs, so the token
+# must be validated against one of them. Pass one of the resource's URIs as the resource
+# option: it must match exactly, or the exchange fails, and it is then used as the audience.
+loc = AccessKeyLoginOptions(resource="https://api.example.com")
+jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_options=loc)
+
+# Without the resource option, pass the audience to validate against yourself.
+jwt_response = descope_client.exchange_access_key(access_key="accessKey", audience="https://api.example.com")
 ```
 
 ### Manage SSO Setting

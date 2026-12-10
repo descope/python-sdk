@@ -24,6 +24,7 @@ from descope.common import (
     DEFAULT_DOMAIN,
     DEFAULT_URL_PREFIX,
     PHONE_REGEX,
+    AccessKeyLoginOptions,
     DeliveryMethod,
 )
 from descope.exceptions import (
@@ -328,6 +329,33 @@ class AuthBase:
     @staticmethod
     def _compose_exchange_body(code: str) -> dict:
         return {"code": code}
+
+    @staticmethod
+    def _access_key_audience(
+        audience: str | Iterable[str] | None,
+        login_options: AccessKeyLoginOptions | None,
+    ) -> str | Iterable[str] | None:
+        # A resource-bound key's token has aud set to the resource's URIs, and the server rejects a
+        # resource option that matches none of them, so the option is the default audience. For a key
+        # that is not bound to a resource the server ignores the option and issues a token without the
+        # resource's URIs, which then fails this audience check locally (see _access_key_audience_error).
+        if audience is None and login_options is not None and login_options.resource:
+            return login_options.resource
+        return audience
+
+    @staticmethod
+    def _access_key_audience_error(
+        e: jwt.PyJWTError, login_options: AccessKeyLoginOptions | None
+    ) -> jwt.InvalidAudienceError:
+        if login_options is not None and login_options.resource:
+            return jwt.InvalidAudienceError(
+                f"{e}. The token is not issued for AccessKeyLoginOptions.resource, which happens when the "
+                "access key is not bound to a resource: exchange it without the resource option"
+            )
+        return jwt.InvalidAudienceError(
+            f"{e}. For an access key bound to a resource, pass audience (one of the resource's URIs) "
+            "or set AccessKeyLoginOptions.resource"
+        )
 
     @staticmethod
     def _load_mldsa44_public_key(public_key: dict) -> MLDSA44PublicKey:

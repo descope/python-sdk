@@ -335,7 +335,11 @@ class DescopeClientAsync(DescopeClientBase):
         audience: Iterable[str] | str | None = None,
         login_options: AccessKeyLoginOptions | None = None,
     ) -> dict:
-        """Return a new session token for the given access key."""
+        """Return a new session token for the given access key.
+
+        For a key bound to a resource, the token's aud is the resource's URIs: pass one of them as
+        audience, or set login_options.resource, which is used as the audience when audience is not passed.
+        """
         self._require_access_key(access_key)
         return await self._auth.exchange_access_key(access_key, audience, login_options)
 

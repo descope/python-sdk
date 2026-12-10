@@ -592,6 +592,37 @@ def associated_tenants_to_dict(associated_tenants: List[AssociatedTenant]) -> li
     return associated_tenant_list
 
 
+class AccessKeyResource:
+    """
+    Binds an access key to one resource and a selection of the resource's permission scopes.
+    Every exchange of the key puts the permissions the selected scopes resolve to in the session
+    token (for a key bound to a user, capped by the user's current permissions), with the token's
+    `aud` set to the resource's URIs. A key bound to a resource has no roles.
+
+    On update, `AccessKeyResource("resource-id", scopes)` binds the key to that resource with those
+    scopes (also for a key that is not bound to a resource yet, which must then have no roles),
+    `AccessKeyResource(scopes=scopes)` keeps the key's current resource and replaces its scopes. A key
+    bound to a resource must keep at least one scope, so an empty scopes list is rejected, and an
+    `AccessKeyResource()` with neither is rejected before it is sent. To remove the resource, pass
+    `remove_resource=True` to `update` instead.
+    """
+
+    def __init__(self, resource_id: Optional[str] = None, scopes: Optional[List[str]] = None):
+        self.resource_id = resource_id
+        self.scopes = scopes
+
+
+def access_key_resource_to_dict(resource: AccessKeyResource) -> dict:
+    # Scopes are sent whenever they are set, so an explicitly empty list reaches the server as [] (and is
+    # rejected there for a resource-bound key) instead of being dropped
+    body: dict = {}
+    if resource.resource_id:
+        body["id"] = resource.resource_id
+    if resource.scopes is not None:
+        body["scopes"] = resource.scopes
+    return body
+
+
 class AssociatedFamily:
     """
     Represents a family association for a User. The family_id is required to denote which family

@@ -5,6 +5,8 @@ import copy
 from http import HTTPStatus
 from typing import Iterable, Optional
 
+import jwt
+
 from descope._auth_base import AuthBase
 from descope.common import (
     REFRESH_SESSION_COOKIE_NAME,
@@ -189,12 +191,19 @@ class AuthAsync(AuthBase):
             ),
         }
         server_response = await self._http.post(EndpointsV1.exchange_auth_access_key_path, body=body, pswd=access_key)
-        return await self.prepare_auth_info(
-            response_body=server_response.json(),
-            refresh_token=None,
-            user_jwt=False,
-            audience=audience,
-        )
+        validation_audience = self._access_key_audience(audience, login_options)
+        try:
+            return await self.prepare_auth_info(
+                response_body=server_response.json(),
+                refresh_token=None,
+                user_jwt=False,
+                audience=validation_audience,
+            )
+        except (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError) as e:
+            # An explicit audience is the caller's choice, so its error is left as is
+            if audience is not None:
+                raise
+            raise self._access_key_audience_error(e, login_options) from e
 
     async def validate_token(self, token: str, audience: str | None | Iterable[str] = None) -> dict:
         """Public token-validation entrypoint (parity with ``Auth.validate_token``)."""
