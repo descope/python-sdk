@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.21.0](https://github.com/descope/python-sdk/compare/descope-2.20.0...descope-2.21.0) (2026-12-11)
+
+
+### Features
+
+* **access-key:** support resource-scoped access keys ([#1799](https://github.com/descope/python-sdk/issues/1799)) ([ac29a0e](https://github.com/descope/python-sdk/commit/ac29a0e303e01d145f8b65f287117cfee0148727))
+
+
+### Documentation
+
+* **readme:** create the resource-bound key example without a user ([#1804](https://github.com/descope/python-sdk/issues/1804)) ([0821519](https://github.com/descope/python-sdk/commit/0821519f4636c56d09b94d973ab4f99ff52fa203))
+
 ## [2.20.0](https://github.com/descope/python-sdk/compare/descope-2.19.0...descope-2.20.0) (2026-12-05)
 
 
