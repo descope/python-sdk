@@ -20,6 +20,7 @@ from descope.exceptions import (
 )
 from descope.http_client import DescopeResponse
 from descope.management.common import (
+    AccessKeyResource,
     AssociatedFamily,
     AssociatedTenant,
     CustomAttribute,
@@ -79,6 +80,7 @@ __all__ = [
     "AuthException",
     "RateLimitException",
     "DescopeResponse",
+    "AccessKeyResource",
     "AssociatedFamily",
     "AssociatedTenant",
     "CustomAttribute",

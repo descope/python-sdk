@@ -3,7 +3,13 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from descope.management.common import AssociatedTenant, associated_tenants_to_dict
+from descope.exceptions import ERROR_TYPE_INVALID_ARGUMENT, AuthException
+from descope.management.common import (
+    AccessKeyResource,
+    AssociatedTenant,
+    access_key_resource_to_dict,
+    associated_tenants_to_dict,
+)
 
 
 class AccessKeyBase:
@@ -27,8 +33,9 @@ class AccessKeyBase:
         description: Optional[str] = None,
         permitted_ips: Optional[List[str]] = None,
         custom_attributes: Optional[dict] = None,
+        resource: Optional[AccessKeyResource] = None,
     ) -> dict:
-        return {
+        body = {
             "name": name,
             "expireTime": expire_time,
             "roleNames": role_names,
@@ -39,3 +46,32 @@ class AccessKeyBase:
             "permittedIps": permitted_ips,
             "customAttributes": custom_attributes,
         }
+        if resource is not None:
+            body["resource"] = access_key_resource_to_dict(resource)
+        return body
+
+    @staticmethod
+    def _apply_update_resource(
+        body: dict,
+        resource: Optional[AccessKeyResource],
+        remove_resource: bool,
+    ) -> None:
+        if remove_resource:
+            if resource is not None:
+                raise AuthException(
+                    400,
+                    ERROR_TYPE_INVALID_ARGUMENT,
+                    "remove_resource cannot be combined with resource",
+                )
+            # An empty resource is how the API removes the key's resource
+            body["resource"] = {}
+        elif resource is not None:
+            resource_body = access_key_resource_to_dict(resource)
+            if not resource_body:
+                # Sent as is, an empty resource would remove the key's resource
+                raise AuthException(
+                    400,
+                    ERROR_TYPE_INVALID_ARGUMENT,
+                    "resource must have an id or scopes, pass remove_resource to remove the key's resource",
+                )
+            body["resource"] = resource_body
