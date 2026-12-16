@@ -19,8 +19,7 @@
 | descope/authmethod/magiclink\_async.py                  |       51 |        1 |     98% |        50 |
 | descope/authmethod/password.py                          |       49 |        1 |     98% |       119 |
 | descope/authmethod/password\_async.py                   |       43 |        1 |     98% |        62 |
-| descope/descope\_client.py                              |      130 |        3 |     98% |   129-131 |
-| descope/descope\_client\_async.py                       |      160 |        1 |     99% |       209 |
+| descope/descope\_client\_async.py                       |      164 |        1 |     99% |       209 |
 | descope/jwt\_common.py                                  |       57 |        4 |     93% |37-39, 106 |
 | descope/management/\_lists\_base.py                     |       43 |        1 |     98% |        20 |
 | descope/management/\_outbound\_application\_base.py     |       60 |        4 |     93% |96, 100, 102, 104 |
@@ -38,9 +37,9 @@
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
 | descope/management/user.py                              |      329 |        4 |     99% |831, 1207, 1209, 1211 |
 | descope/management/user\_async.py                       |      330 |        4 |     99% |836, 1212, 1214, 1216 |
-|                                               **TOTAL** | **7100** |  **109** | **98%** |           |
+|                                               **TOTAL** | **7111** |  **106** | **99%** |           |
 
-78 files skipped due to complete coverage.
+79 files skipped due to complete coverage.
 
 
 ## Setup coverage badge
