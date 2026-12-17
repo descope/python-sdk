@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-    "httpx>=0.28,<0.29",
+    "httpx>=0.29,<0.30",
     "certifi>=2026.10.19",
     "pyjwt[crypto]>=2.4.0",
     "email-validator>=2,<3",
