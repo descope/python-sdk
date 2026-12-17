@@ -20,7 +20,11 @@ from descope.exceptions import (
 )
 from descope.http_client import DescopeResponse
 from descope.management.common import (
+    AccessKeyResource,
+    AssociatedFamily,
     AssociatedTenant,
+    CustomAttribute,
+    CustomAttributeOption,
     DescoperAttributes,
     DescoperCreate,
     DescoperProjectRole,
@@ -49,7 +53,7 @@ from descope.management.sso_settings import (
     XAAJWTBearerSettings,
     XAASettings,
 )
-from descope.management.user import UserObj
+from descope.management.user import LogoutSessionRange, UserObj
 from descope.management.user_pwd import (
     UserPassword,
     UserPasswordBcrypt,
@@ -76,7 +80,11 @@ __all__ = [
     "AuthException",
     "RateLimitException",
     "DescopeResponse",
+    "AccessKeyResource",
+    "AssociatedFamily",
     "AssociatedTenant",
+    "CustomAttribute",
+    "CustomAttributeOption",
     "DescoperAttributes",
     "DescoperCreate",
     "DescoperProjectRole",
@@ -102,6 +110,7 @@ __all__ = [
     "XAAIssuerSettings",
     "XAAJWTBearerSettings",
     "XAASettings",
+    "LogoutSessionRange",
     "UserObj",
     "UserPassword",
     "UserPasswordBcrypt",

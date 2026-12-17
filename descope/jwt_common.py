@@ -11,6 +11,16 @@ from descope.common import (
     SESSION_TOKEN_NAME,
 )
 
+ML_DSA_44 = "ML-DSA-44"
+
+
+def is_mldsa_token(token: str) -> bool:
+    """Return whether the JWT header names the ML-DSA-44 algorithm (signature not verified)."""
+    try:
+        return jwt.get_unverified_header(token).get("alg") == ML_DSA_44
+    except jwt.PyJWTError:
+        return False
+
 
 def adjust_properties(jwt_response: dict, user_jwt: bool) -> dict:
     """Normalize top-level fields on a JWT response.

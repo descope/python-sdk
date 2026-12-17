@@ -5,6 +5,7 @@ from typing import List, Optional
 from descope._http_base import AsyncHTTPBase
 from descope.management._access_key_base import AccessKeyBase
 from descope.management.common import (
+    AccessKeyResource,
     AssociatedTenant,
     MgmtV1,
 )
@@ -24,6 +25,7 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         description: Optional[str] = None,
         permitted_ips: Optional[List[str]] = None,
         custom_attributes: Optional[dict] = None,
+        resource: Optional[AccessKeyResource] = None,
     ) -> dict:
         """
         Create a new access key.
@@ -41,6 +43,11 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         description (str): an optional text the access key can hold.
         permitted_ips: (List[str]): An optional list of IP addresses or CIDR ranges that are allowed to use the access key.
         custom_attributes (dict): Optional, map of custom attributes and their values that will be associated with the access key.
+        resource (AccessKeyResource): Optional, binds the access key to a resource and a selection of the resource's
+            permission scopes. Every exchange of the key puts the permissions the selected scopes resolve to in the
+            session token, with `aud` set to the resource's URIs. For a key bound to a user, the permissions are capped
+            by the user's current permissions. A key bound to a resource has no roles, so `role_names` and the roles in
+            `key_tenants` must be empty. The resource can be changed or removed later with `update`.
 
         Return value (dict):
         Return dict in the format
@@ -69,6 +76,7 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
                 description,
                 permitted_ips,
                 custom_attributes,
+                resource,
             ),
         )
         return response.json()
@@ -142,6 +150,8 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         custom_claims: Optional[dict] = None,
         permitted_ips: Optional[List[str]] = None,
         custom_attributes: Optional[dict] = None,
+        resource: Optional[AccessKeyResource] = None,
+        remove_resource: bool = False,
     ):
         """
         Update an existing access key with the given various fields. IMPORTANT: id and name are mandatory fields.
@@ -153,6 +163,15 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
         custom_claims (dict): Optional dictionary of custom claims to update. If not provided, it will not be overridden.
         permitted_ips (List[str]): Optional list of permitted IPs to update. If not provided, it will not be overridden.
         custom_attributes (dict): Optional dictionary of custom attributes to update. If not provided, it will not be overridden.
+        resource (AccessKeyResource): Optional, changes the resource the key is bound to. If not provided, the
+            key's resource and scopes will not be overridden. `AccessKeyResource("resource-id", scopes)` binds the
+            key to that resource, `AccessKeyResource(scopes=scopes)` replaces the scopes of the key's current
+            resource. An empty scopes list is sent as is and rejected; it never removes the resource. A key bound to
+            a resource has no roles, and this method cannot change roles: binding a key that has roles or tenant
+            roles to a resource is rejected, so create a new key with the resource instead.
+        remove_resource (bool): Optional, removes the key's resource, turning it back into a regular key. The key
+            is left without roles, and this method cannot add them, so create a new key when it needs roles.
+            Rejected for a key bound to a user. Cannot be combined with resource.
 
         Raise:
         AuthException: raised if update operation fails
@@ -169,6 +188,7 @@ class AccessKeyAsync(AccessKeyBase, AsyncHTTPBase):
             body["permittedIps"] = permitted_ips
         if custom_attributes is not None:
             body["customAttributes"] = custom_attributes
+        self._apply_update_resource(body, resource, remove_resource)
         await self._http.post(
             MgmtV1.access_key_update_path,
             body=body,

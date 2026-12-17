@@ -102,6 +102,8 @@ class DescopeClient(DescopeClientBase):
 
         self._auth_http_client = auth_http_client
         self._mgmt_http_client = mgmt_http_client
+        auth_http_client.send_protocol_version = self._auth.holds_mldsa_key
+        mgmt_http_client.send_protocol_version = self._auth.holds_mldsa_key
 
         # Synchronous license handshake so the first management request after
         # construction can carry the x-descope-license header. Backend skips
@@ -126,9 +128,13 @@ class DescopeClient(DescopeClientBase):
                     response.status_code,
                 )
                 return
-            tier = response.json().get("rateLimitTier")
+            data = response.json()
+            tier = data.get("rateLimitTier")
             if tier:
                 mgmt_http.rate_limit_tier = tier
+            fga_license = data.get("fgaLicenseType")
+            if fga_license:
+                mgmt_http.fga_license_type = fga_license
         except Exception as e:
             logger.warning("License handshake failed: %s", e)
 
@@ -224,13 +230,23 @@ class DescopeClient(DescopeClientBase):
         """
         return self._auth.validate_and_refresh_session(session_token, refresh_token, audience)
 
-    def logout(self, refresh_token: str) -> httpx.Response:
+    def logout(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ) -> httpx.Response:
         """
         Logout user from current session and revoke the refresh_token. After calling this function,
             you must invalidate or remove any cookies you have created.
 
         Args:
         refresh_token (str): The refresh token
+        sso_logout (bool): Optional, also log the user out at the SSO IdP when the session signed in through
+            a SAML SSO configuration with single logout turned on. The response JSON then holds "ssoLogoutUrl":
+            send the browser there. It is absent when there is nothing to do at the IdP.
+        redirect_url (str): Optional, with sso_logout, where the browser lands after the IdP logout. Must be in
+            the project's approved domains. Empty uses the SSO configuration's redirect URL.
 
         Return value (httpx.Response): returns the response from the Descope server
 
@@ -239,15 +255,26 @@ class DescopeClient(DescopeClientBase):
         """
         self._require_refresh_token(refresh_token)
         uri = EndpointsV1.logout_path
-        return self._auth.http_client.post(uri, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return self._auth.http_client.post(uri, body=body, pswd=refresh_token)
 
-    def logout_all(self, refresh_token: str) -> httpx.Response:
+    def logout_all(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ) -> httpx.Response:
         """
         Logout user from all active sessions and revoke the refresh_token. After calling this function,
             you must invalidate or remove any cookies you have created.
 
         Args:
         refresh_token (str): The refresh token
+        sso_logout (bool): Optional, also log the user out at the SSO IdP when the session signed in through
+            a SAML SSO configuration with single logout turned on. The response JSON then holds "ssoLogoutUrl":
+            send the browser there. It is absent when there is nothing to do at the IdP.
+        redirect_url (str): Optional, with sso_logout, where the browser lands after the IdP logout. Must be in
+            the project's approved domains. Empty uses the SSO configuration's redirect URL.
 
         Return value (httpx.Response): returns the response from the Descope server
 
@@ -256,7 +283,8 @@ class DescopeClient(DescopeClientBase):
         """
         self._require_refresh_token(refresh_token)
         uri = EndpointsV1.logout_all_path
-        return self._auth.http_client.post(uri, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return self._auth.http_client.post(uri, body=body, pswd=refresh_token)
 
     def me(self, refresh_token: str) -> dict:
         """
@@ -346,8 +374,10 @@ class DescopeClient(DescopeClientBase):
 
         Args:
         access_key (str): The access key
-        audience (str|Iterable[str]|None): Optional recipients that the JWT is intended for (must be equal to the 'aud' claim on the provided token)
-        login_options (AccessKeyLoginOptions): Optional advanced controls over login parameters
+        audience (str|Iterable[str]|None): Optional recipients that the JWT is intended for (must be equal to the 'aud' claim on the provided token).
+            For a key bound to a resource, the token's aud is the resource's URIs: pass one of them here, or set login_options.resource.
+        login_options (AccessKeyLoginOptions): Optional advanced controls over login parameters. When audience is not passed,
+            login_options.resource is used as the audience.
 
         Return dict includes the session token and all JWT claims
 

@@ -122,6 +122,9 @@ class XAASettings:
         group_priority_enabled: Optional[bool] = None,
         allow_override_roles: Optional[bool] = None,
         provider_id: Optional[str] = None,  # selected IdP provider template id (mirrors SSO SAML providerID)
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.enabled = enabled
         self.settings = settings
@@ -132,6 +135,7 @@ class XAASettings:
         self.group_priority_enabled = group_priority_enabled
         self.allow_override_roles = allow_override_roles
         self.provider_id = provider_id
+        self.default_fga_relations = default_fga_relations
 
 
 class OIDCAttributeMapping:
@@ -190,6 +194,13 @@ class SSOOIDCSettings:
         issuer: Optional[str] = None,
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
+        # Send a PKCE (S256) code challenge to the IdP and the code verifier on the code exchange.
+        # None keeps the stored value, False turns it off. Not allowed with the implicit grant type.
+        # Appended last to preserve positional compatibility for existing callers.
+        use_pkce: Optional[bool] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.name = name
         self.client_id = client_id
@@ -208,6 +219,8 @@ class SSOOIDCSettings:
         self.issuer = issuer
         self.groups_priority = groups_priority
         self.fga_mappings = fga_mappings
+        self.use_pkce = use_pkce
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettings:
@@ -222,7 +235,7 @@ class SSOSAMLSettings:
         idp_cert: str,
         attribute_mapping: Optional[AttributeMapping] = None,
         role_mappings: Optional[List[RoleMapping]] = None,
-        default_sso_roles: Optional[List[str]] = None,
+        default_sso_roles: Optional[List[str]] = None,  # an empty list clears the default SSO roles, None keeps them
         idp_additional_certs: Optional[List[str]] = None,
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
@@ -231,6 +244,24 @@ class SSOSAMLSettings:
         # NOTICE - the following fields should be overridden only in case of SSO migration, otherwise, do not modify these fields
         sp_acs_url: Optional[str] = None,
         sp_entity_id: Optional[str] = None,
+        # Leave the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for IdPs that reject a
+        # signed request because their trusted provider entry holds no signing certificate for Descope.
+        # Appended last to preserve positional compatibility for existing callers.
+        disable_sign_request: bool = False,
+        # Audience values a SAML assertion may carry in place of this configuration's SP entity ID, for IdPs that
+        # send a different audience and cannot be changed. Exact match (surrounding whitespace ignored), and an
+        # empty string accepts an empty audience. Up to 20 values of up to 1000 characters each.
+        # None keeps the stored values; a list replaces them, and an empty list clears them.
+        accepted_audiences: Optional[List[str]] = None,
+        # SAML Single Logout (SLO): a logout with sso_logout=True also logs the user out at the IdP.
+        # Off by default. None keeps the stored value.
+        single_logout_enabled: Optional[bool] = None,
+        # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
+        # an empty string clears it (it is then taken from the IdP metadata).
+        idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_url = idp_url
         self.idp_entity_id = idp_entity_id
@@ -245,6 +276,11 @@ class SSOSAMLSettings:
         self.fga_mappings = fga_mappings
         self.config_fga_tenant_id_resource_prefix = config_fga_tenant_id_resource_prefix
         self.config_fga_tenant_id_resource_suffix = config_fga_tenant_id_resource_suffix
+        self.disable_sign_request = disable_sign_request
+        self.accepted_audiences = accepted_audiences
+        self.single_logout_enabled = single_logout_enabled
+        self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSAMLSettingsByMetadata:
@@ -257,7 +293,7 @@ class SSOSAMLSettingsByMetadata:
         idp_metadata_url: str,
         attribute_mapping: Optional[AttributeMapping] = None,
         role_mappings: Optional[List[RoleMapping]] = None,
-        default_sso_roles: Optional[List[str]] = None,
+        default_sso_roles: Optional[List[str]] = None,  # an empty list clears the default SSO roles, None keeps them
         groups_priority: Optional[List[str]] = None,  # list of group names in priority order (first = highest priority)
         fga_mappings: Optional[Dict[str, FGAGroupMapping]] = None,  # map of IDP group name -> FGA relations
         config_fga_tenant_id_resource_prefix: Optional[str] = None,
@@ -268,6 +304,23 @@ class SSOSAMLSettingsByMetadata:
         # IdP entity ID - set so IdP-initiated login can resolve the tenant by the SAML response issuer.
         # Appended last to preserve positional compatibility for existing callers.
         idp_entity_id: Optional[str] = None,
+        # Leave the SAML AuthnRequest Descope sends to the IdP unsigned. Set it only for IdPs that reject a
+        # signed request because their trusted provider entry holds no signing certificate for Descope.
+        disable_sign_request: bool = False,
+        # Audience values a SAML assertion may carry in place of this configuration's SP entity ID, for IdPs that
+        # send a different audience and cannot be changed. Exact match (surrounding whitespace ignored), and an
+        # empty string accepts an empty audience. Up to 20 values of up to 1000 characters each.
+        # None keeps the stored values; a list replaces them, and an empty list clears them.
+        accepted_audiences: Optional[List[str]] = None,
+        # SAML Single Logout (SLO): a logout with sso_logout=True also logs the user out at the IdP.
+        # Off by default. None keeps the stored value.
+        single_logout_enabled: Optional[bool] = None,
+        # The IdP's SingleLogoutService URL (HTTP-Redirect binding). None keeps the stored value,
+        # an empty string clears it (it is then taken from the IdP metadata).
+        idp_single_logout_url: Optional[str] = None,
+        # FGA relations granted to every user who logs in through this SSO configuration when no FGA group
+        # mapping applies. None keeps the stored relations, an empty list clears them.
+        default_fga_relations: Optional[List[FGAGroupMappingRelation]] = None,
     ):
         self.idp_metadata_url = idp_metadata_url
         self.idp_entity_id = idp_entity_id
@@ -280,6 +333,11 @@ class SSOSAMLSettingsByMetadata:
         self.fga_mappings = fga_mappings
         self.config_fga_tenant_id_resource_prefix = config_fga_tenant_id_resource_prefix
         self.config_fga_tenant_id_resource_suffix = config_fga_tenant_id_resource_suffix
+        self.disable_sign_request = disable_sign_request
+        self.accepted_audiences = accepted_audiences
+        self.single_logout_enabled = single_logout_enabled
+        self.idp_single_logout_url = idp_single_logout_url
+        self.default_fga_relations = default_fga_relations
 
 
 class SSOSettings(SSOSettingsBase, HTTPBase):
@@ -299,6 +357,10 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
              {"tenant": {"id": "T2AAAA", "name": "myTenantName", "selfProvisioningDomains": [], "customAttributes": {}, "authType": "saml", "domains": ["lulu", "kuku"]}, "saml": {"idpEntityId": "", "idpSSOUrl": "", "idpCertificate": "", "idpAdditionalCertificates": [], "idpMetadataUrl": "https://dummy.com/metadata", "spEntityId": "", "spACSUrl": "", "spCertificate": "", "attributeMapping": {"name": "name", "email": "email", "username": "", "phoneNumber": "phone", "group": "", "givenName": "", "middleName": "", "familyName": "", "picture": "", "customAttributes": {}}, "groupsMapping": [], "redirectUrl": "", "lastSuccessTestTime": 0}, "oidc": {"name": "", "clientId": "", "clientSecret": "", "redirectUrl": "", "authUrl": "", "tokenUrl": "", "userDataUrl": "", "scope": [], "JWKsUrl": "", "userAttrMapping": {"loginId": "sub", "username": "", "name": "name", "email": "email", "phoneNumber": "phone_number", "verifiedEmail": "email_verified", "verifiedPhone": "phone_number_verified", "picture": "picture", "givenName": "given_name", "middleName": "middle_name", "familyName": "family_name"}, "manageProviderTokens": False, "callbackDomain": "", "prompt": [], "grantType": "authorization_code", "issuer": "", "lastSuccessTestTime": 0}}
 
         The "lastSuccessTestTime" field (epoch seconds, read-only) reports the last successful SSO test login on the configuration; a non-zero value means the configuration was tested successfully.
+
+        The "saml" settings also hold "acceptedAudiences": the audience values a SAML assertion may carry in place of the SP entity ID.
+
+        The "saml" settings also hold the SAML Single Logout (SLO) settings: "singleLogoutEnabled", "idpSingleLogoutUrl" (the IdP's SingleLogoutService URL), and "spSingleLogoutUrl" (read-only, Descope's single logout URL to configure in the IdP).
 
         Raise:
         AuthException: raised if load configuration operation fails
@@ -508,6 +570,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettings): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional,the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -533,6 +596,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettingsByMetadata): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional, the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -584,7 +648,10 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
 
         Return value (dict):
         Containing the loaded XAA settings (ssoId, enabled, settings, groupsMapping, defaultSSORoles,
-        fgaMappings, groupsPriority, groupPriorityEnabled, allowOverrideRoles).
+        fgaMappings, groupsPriority, groupPriorityEnabled, allowOverrideRoles, audience).
+        audience is read-only: the project-level audience a requesting application must present in its
+        ID-JAG token. It carries no tenant segment - it equals the issuer the project publishes - so the
+        identity provider must send the tenant id in the token's aud_tenant claim.
 
         Raise:
         AuthException: raised if load operation fails

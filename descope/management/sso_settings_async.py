@@ -33,6 +33,10 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Return dict in the format:
              {"tenant": {"id": "T2AAAA", "name": "myTenantName", "selfProvisioningDomains": [], "customAttributes": {}, "authType": "saml", "domains": ["lulu", "kuku"]}, "saml": {"idpEntityId": "", "idpSSOUrl": "", "idpCertificate": "", "idpAdditionalCertificates": [], "idpMetadataUrl": "https://dummy.com/metadata", "spEntityId": "", "spACSUrl": "", "spCertificate": "", "attributeMapping": {"name": "name", "email": "email", "username": "", "phoneNumber": "phone", "group": "", "givenName": "", "middleName": "", "familyName": "", "picture": "", "customAttributes": {}}, "groupsMapping": [], "redirectUrl": ""}, "oidc": {"name": "", "clientId": "", "clientSecret": "", "redirectUrl": "", "authUrl": "", "tokenUrl": "", "userDataUrl": "", "scope": [], "JWKsUrl": "", "userAttrMapping": {"loginId": "sub", "username": "", "name": "name", "email": "email", "phoneNumber": "phone_number", "verifiedEmail": "email_verified", "verifiedPhone": "phone_number_verified", "picture": "picture", "givenName": "given_name", "middleName": "middle_name", "familyName": "family_name"}, "manageProviderTokens": False, "callbackDomain": "", "prompt": [], "grantType": "authorization_code", "issuer": ""}}
 
+        The "saml" settings also hold "acceptedAudiences": the audience values a SAML assertion may carry in place of the SP entity ID.
+
+        The "saml" settings also hold the SAML Single Logout (SLO) settings: "singleLogoutEnabled", "idpSingleLogoutUrl" (the IdP's SingleLogoutService URL), and "spSingleLogoutUrl" (read-only, Descope's single logout URL to configure in the IdP).
+
         Raise:
         AuthException: raised if load configuration operation fails
         """
@@ -217,6 +221,7 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettings): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional,the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -242,6 +247,7 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         Args:
         tenant_id (str): The tenant ID to be configured
         settings (SSOSAMLSettingsByMetadata): The SAML settings to be configured for this tenant (all settings parameters are required).
+            settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional, the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
 
@@ -316,7 +322,10 @@ class SSOSettingsAsync(SSOSettingsBase, AsyncHTTPBase):
         sso_id (str): Optional, the SSO configuration id (for multi-SSO). Omit for the default SSO configuration.
 
         Return value (dict):
-        Containing the loaded XAA settings.
+        Containing the loaded XAA settings, including the read-only project-level audience a requesting
+        application must present in its ID-JAG token. The audience carries no tenant segment - it equals
+        the issuer the project publishes - so the identity provider must send the tenant id in the
+        token's aud_tenant claim.
 
         Raise:
         AuthException: raised if load operation fails

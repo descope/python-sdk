@@ -114,6 +114,8 @@ class DescopeClientAsync(DescopeClientBase):
             jwt_validation_leeway,
             http_client=self._auth_http,
         )
+        self._auth_http.send_protocol_version = self._auth.holds_mldsa_key
+        self._mgmt_http.send_protocol_version = self._auth.holds_mldsa_key
         self._fga_cache_url = fga_cache_url
         self._mgmt = MGMTAsync(
             http_client=self._mgmt_http,
@@ -232,9 +234,13 @@ class DescopeClientAsync(DescopeClientBase):
                     response.status_code,
                 )
                 return
-            tier = response.json().get("rateLimitTier")
+            data = response.json()
+            tier = data.get("rateLimitTier")
             if tier:
                 mgmt_http.rate_limit_tier = tier
+            fga_license = data.get("fgaLicenseType")
+            if fga_license:
+                mgmt_http.fga_license_type = fga_license
         except Exception as e:
             logger.warning("License handshake failed: %s", e)
 
@@ -267,23 +273,43 @@ class DescopeClientAsync(DescopeClientBase):
         refresh_token: str,
         audience: Iterable[str] | str | None = None,
     ) -> dict:
-        """Validate the session token; refresh it if expired."""
-        self._ensure_present(session_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+        """Validate the session token; refresh it if expired or missing (an ML-DSA session token is never a cookie)."""
+        if not session_token:
+            self._ensure_present(refresh_token, "Session token is missing", ERROR_TYPE_INVALID_TOKEN)
+            return await self.refresh_session(refresh_token, audience)
         try:
             return await self._auth.validate_session(session_token, audience)
         except AuthException:
             self._ensure_present(refresh_token, "Refresh token is missing", ERROR_TYPE_INVALID_TOKEN)
             return await self.refresh_session(refresh_token, audience)
 
-    async def logout(self, refresh_token: str):
-        """Logout the user from the current session and revoke the refresh token."""
-        self._require_refresh_token(refresh_token)
-        return await self._auth_http.post(EndpointsV1.logout_path, body={}, pswd=refresh_token)
+    async def logout(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ):
+        """Logout the user from the current session and revoke the refresh token.
 
-    async def logout_all(self, refresh_token: str):
-        """Logout the user from all active sessions and revoke the refresh token."""
+        With sso_logout, see DescopeClient.logout: the response JSON may hold "ssoLogoutUrl".
+        """
         self._require_refresh_token(refresh_token)
-        return await self._auth_http.post(EndpointsV1.logout_all_path, body={}, pswd=refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return await self._auth_http.post(EndpointsV1.logout_path, body=body, pswd=refresh_token)
+
+    async def logout_all(
+        self,
+        refresh_token: str,
+        sso_logout: bool = False,
+        redirect_url: str | None = None,
+    ):
+        """Logout the user from all active sessions and revoke the refresh token.
+
+        With sso_logout, see DescopeClient.logout_all: the response JSON may hold "ssoLogoutUrl".
+        """
+        self._require_refresh_token(refresh_token)
+        body = self._compose_logout_body(sso_logout, redirect_url)
+        return await self._auth_http.post(EndpointsV1.logout_all_path, body=body, pswd=refresh_token)
 
     async def me(self, refresh_token: str) -> dict:
         """Retrieve user details for the refresh token."""
@@ -319,7 +345,11 @@ class DescopeClientAsync(DescopeClientBase):
         audience: Iterable[str] | str | None = None,
         login_options: AccessKeyLoginOptions | None = None,
     ) -> dict:
-        """Return a new session token for the given access key."""
+        """Return a new session token for the given access key.
+
+        For a key bound to a resource, the token's aud is the resource's URIs: pass one of them as
+        audience, or set login_options.resource, which is used as the audience when audience is not passed.
+        """
         self._require_access_key(access_key)
         return await self._auth.exchange_access_key(access_key, audience, login_options)
 

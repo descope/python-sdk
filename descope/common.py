@@ -59,6 +59,7 @@ class EndpointsV1:
     verify_enchantedlink_auth_path = "/v1/auth/enchantedlink/verify"
     get_session_enchantedlink_auth_path = "/v1/auth/enchantedlink/pending-session"
     update_user_email_enchantedlink_path = "/v1/auth/enchantedlink/update/email"
+    update_user_phone_enchantedlink_path = "/v1/auth/enchantedlink/update/phone"
 
     # oauth
     oauth_start_path = "/v1/auth/oauth/authorize"
@@ -103,6 +104,10 @@ class EndpointsV2:
     public_key_path = "/v2/keys"
 
 
+class EndpointsV3:
+    public_key_path = "/v3/keys"
+
+
 class DeliveryMethod(Enum):
     WHATSAPP = 1
     SMS = 2
@@ -144,9 +149,19 @@ class AccessKeyLoginOptions:
         self,
         custom_claims: Optional[dict] = None,
         selected_tenant: Optional[str] = None,
+        resource: Optional[str] = None,
     ):
+        """
+        Args:
+        custom_claims (dict): Optional, map of claims and their values that will be present in the JWT.
+        selected_tenant (str): Optional, the tenant ID to set as the selected tenant in the JWT.
+        resource (str): Optional, for an access key bound to a resource: one of the resource's URIs. It must
+            match exactly, or the exchange fails. The token's aud is the resource's URIs either way. When no
+            audience is passed to exchange_access_key, this URI is used to validate the token's aud.
+        """
         self.customClaims = custom_claims
         self.selectedTenant = selected_tenant
+        self.resource = resource
 
 
 def validate_refresh_token_provided(login_options: Optional[LoginOptions] = None, refresh_token: Optional[str] = None):
