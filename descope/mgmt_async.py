@@ -26,6 +26,7 @@ from descope.management.password_async import PasswordAsync
 from descope.management.permission_async import PermissionAsync
 from descope.management.project_async import ProjectAsync
 from descope.management.role_async import RoleAsync
+from descope.management.scim_key_async import SCIMKeyAsync
 from descope.management.scope_claim_mapping_async import ScopeClaimMappingAsync
 from descope.management.sso_application_async import SSOApplicationAsync
 from descope.management.sso_settings_async import SSOSettingsAsync
@@ -69,6 +70,7 @@ class MGMTAsync:
         self._permission = PermissionAsync(http_client)
         self._project = ProjectAsync(http_client)
         self._role = RoleAsync(http_client)
+        self._scim_key = SCIMKeyAsync(http_client)
         self._scope_claim_mapping = ScopeClaimMappingAsync(http_client)
         self._sso = SSOSettingsAsync(http_client)
         self._sso_application = SSOApplicationAsync(http_client)
@@ -108,6 +110,11 @@ class MGMTAsync:
     def access_key(self) -> AccessKeyAsync:
         self._ensure_management_key("access_key")
         return self._access_key
+
+    @property
+    def scim_key(self) -> SCIMKeyAsync:
+        self._ensure_management_key("scim_key")
+        return self._scim_key
 
     @property
     def sso(self) -> SSOSettingsAsync:

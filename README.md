@@ -72,22 +72,23 @@ These sections show how to use the SDK to perform permission and user management
 2. [Manage Users](#manage-users)
 3. [Manage Families](#manage-families)
 4. [Manage Access Keys](#manage-access-keys)
-5. [Manage SSO Setting](#manage-sso-setting)
-6. [Manage Permissions](#manage-permissions)
-7. [Manage Roles](#manage-roles)
-8. [Query SSO Groups](#query-sso-groups)
-9. [Manage Flows](#manage-flows-and-theme)
-10. [Manage JWTs](#manage-jwts)
-11. [Impersonate](#impersonate)
-12. [Embedded links](#embedded-links)
-13. [Audit](#audit)
-14. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
-15. [Manage Project](#manage-project)
-16. [Manage SSO Applications](#manage-sso-applications)
-17. [Manage Outbound Applications](#manage-outbound-applications)
-18. [Manage Descopers](#manage-descopers)
-19. [Manage Management Keys](#manage-management-keys)
-20. [Manage Engines](#manage-engines)
+5. [Manage SCIM Access Keys](#manage-scim-access-keys)
+6. [Manage SSO Setting](#manage-sso-setting)
+7. [Manage Permissions](#manage-permissions)
+8. [Manage Roles](#manage-roles)
+9. [Query SSO Groups](#query-sso-groups)
+10. [Manage Flows](#manage-flows-and-theme)
+11. [Manage JWTs](#manage-jwts)
+12. [Impersonate](#impersonate)
+13. [Embedded links](#embedded-links)
+14. [Audit](#audit)
+15. [Manage FGA (Fine-grained Authorization)](#manage-fga-fine-grained-authorization)
+16. [Manage Project](#manage-project)
+17. [Manage SSO Applications](#manage-sso-applications)
+18. [Manage Outbound Applications](#manage-outbound-applications)
+19. [Manage Descopers](#manage-descopers)
+20. [Manage Management Keys](#manage-management-keys)
+21. [Manage Engines](#manage-engines)
 
 If you wish to run any of our code samples and play with them, check out our [Code Samples](#code-samples) section.
 
@@ -1093,6 +1094,68 @@ jwt_response = descope_client.exchange_access_key(access_key="accessKey", login_
 
 # Without the resource option, pass the audience to validate against yourself.
 jwt_response = descope_client.exchange_access_key(access_key="accessKey", audience="https://api.example.com")
+```
+
+### Manage SCIM Access Keys
+
+You can create, rotate, update, revoke, activate and load the SCIM access keys of a tenant. Each key
+belongs to one SSO configuration of the tenant: omitting `sso_id` targets the tenant's default
+configuration, not every configuration (except for `load`, which then returns the keys of every
+configuration).
+
+```python
+from descope import SCIMKeyRevokeMode
+
+# Create a SCIM access key. The cleartext is the bearer token to configure in the identity
+# provider, alongside the returned scimUrl. It is only visible once. Save it immediately.
+# expire_time is in epoch seconds, omitted or 0 means the key never expires.
+resp = descope_client.mgmt.scim_key.create(
+    tenant_id="tenant-id",
+    sso_id="sso-id",
+    name="okta",
+    permitted_ips=["10.0.0.0/8"],
+)
+cleartext = resp["cleartext"]
+scim_url = resp["scimUrl"]
+key = resp["key"]
+
+# Rotate: create a new key and revoke the existing keys of the same SSO configuration.
+# permitted_ips=None keeps the IPs of the replaced key, [] clears them, a list replaces them.
+# expire_time is never inherited from the replaced key.
+# SCIMKeyRevokeMode.DEACTIVATE keeps the replaced keys so they can be activated again later,
+# the default SCIMKeyRevokeMode.DELETE deletes them.
+resp = descope_client.mgmt.scim_key.rotate(
+    tenant_id="tenant-id",
+    sso_id="sso-id",
+    revoke_mode=SCIMKeyRevokeMode.DEACTIVATE,
+)
+revoked_key_ids = resp.get("revokedKeyIds", [])
+
+# Update the expiry and permitted IPs of a key. Arguments left as None keep their current value.
+# expire_time=0 makes the key never expire, permitted_ips=[] removes the key's own IPs.
+descope_client.mgmt.scim_key.update(
+    tenant_id="tenant-id",
+    key_id="key-id",
+    sso_id="sso-id",
+    expire_time=0,
+    permitted_ips=[],
+)
+
+# Load the SCIM keys of a tenant, metadata only.
+keys_resp = descope_client.mgmt.scim_key.load(tenant_id="tenant-id", sso_id="sso-id")
+for scim_key in keys_resp.get("keys", []):
+    key = scim_key["key"]
+    sso_id = scim_key["ssoId"]
+
+# Revoke every SCIM key of the SSO configuration. This stops SCIM provisioning for it.
+descope_client.mgmt.scim_key.revoke(
+    tenant_id="tenant-id",
+    sso_id="sso-id",
+    revoke_mode=SCIMKeyRevokeMode.DEACTIVATE,
+)
+
+# Activate keys that were deactivated. Deleted keys cannot be restored.
+descope_client.mgmt.scim_key.activate(tenant_id="tenant-id", key_ids=["key-id"], sso_id="sso-id")
 ```
 
 ### Manage SSO Setting

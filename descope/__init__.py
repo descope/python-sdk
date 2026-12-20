@@ -39,6 +39,7 @@ from descope.management.common import (
     SAMLIDPAttributeMappingInfo,
     SAMLIDPGroupsMappingInfo,
     SAMLIDPRoleGroupMappingInfo,
+    SCIMKeyRevokeMode,
 )
 from descope.management.sso_settings import (
     AttributeMapping,
@@ -99,6 +100,7 @@ __all__ = [
     "SAMLIDPAttributeMappingInfo",
     "SAMLIDPGroupsMappingInfo",
     "SAMLIDPRoleGroupMappingInfo",
+    "SCIMKeyRevokeMode",
     "AttributeMapping",
     "FGAGroupMapping",
     "FGAGroupMappingRelation",
