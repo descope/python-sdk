@@ -704,6 +704,22 @@ sso_link = descope_client.mgmt.tenant.generate_sso_configuration_link(
     expire_time=21600,
     actor_id="my-admin-actor-id",
 )
+
+# Verify ownership of a tenant's SSO domain with a DNS TXT record.
+# First get the TXT value(s) and publish one of them on the domain.
+record = descope_client.mgmt.tenant.get_domain_verification_record(
+    tenant_id="my-custom-id",
+    domain="acme.com",
+)
+txt_values = record["txtValues"]
+
+# Once the TXT record is published, verify the domain.
+# Raises AuthException if the TXT record is not found.
+result = descope_client.mgmt.tenant.verify_domain(
+    tenant_id="my-custom-id",
+    domain="acme.com",
+)
+verified = result["verified"]
 ```
 
 ### Manage Users

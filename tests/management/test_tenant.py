@@ -640,3 +640,56 @@ class TestTenant:
                 json={"tenantId": "t1", "ssoId": "sso123"},
                 follow_redirects=False,
             )
+
+    async def test_get_domain_verification_record(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flow
+        with client.mock_mgmt_post(make_response(status=500)) as _:
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.tenant.get_domain_verification_record("t1", "acme.com"))
+
+        # Test success flow
+        with client.mock_mgmt_post(
+            make_response({"domain": "acme.com", "txtValues": ["descope-verification=abc"], "verified": False})
+        ) as mock_post:
+            resp = await client.invoke(
+                client.mgmt.tenant.get_domain_verification_record(tenant_id="t1", domain="acme.com")
+            )
+            assert resp["domain"] == "acme.com"
+            assert resp["txtValues"] == ["descope-verification=abc"]
+            assert resp["verified"] is False
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.tenant_domain_verification_record_path}",
+                headers=MGMT_HEADERS,
+                params=None,
+                json={"tenantId": "t1", "domain": "acme.com"},
+                follow_redirects=False,
+            )
+
+    async def test_verify_domain(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flow
+        with client.mock_mgmt_post(make_response(status=400)) as _:
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.tenant.verify_domain("t1", "acme.com"))
+
+        # Test success flow
+        with client.mock_mgmt_post(
+            make_response({"domain": "acme.com", "verified": True, "verifiedTime": 1766300000})
+        ) as mock_post:
+            resp = await client.invoke(client.mgmt.tenant.verify_domain(tenant_id="t1", domain="acme.com"))
+            assert resp["verified"] is True
+            assert resp["verifiedTime"] == 1766300000
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.tenant_domain_verify_path}",
+                headers=MGMT_HEADERS,
+                params=None,
+                json={"tenantId": "t1", "domain": "acme.com"},
+                follow_redirects=False,
+            )

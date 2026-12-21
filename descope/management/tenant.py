@@ -438,3 +438,56 @@ class Tenant(TenantBase, HTTPBase):
             MgmtV1.tenant_revoke_sso_configuration_link_path,
             body=body,
         )
+
+    def get_domain_verification_record(
+        self,
+        tenant_id: str,
+        domain: str,
+    ) -> dict:
+        """
+        Get the DNS TXT record that proves ownership of a domain for a tenant's SSO.
+        Publish one of the returned TXT values on the domain, then call verify_domain.
+
+        Args:
+        tenant_id (str): The ID of the tenant that owns the domain.
+        domain (str): The domain (hostname) to verify, e.g. "acme.com".
+
+        Return value (dict):
+        Return dict in the format
+             {"domain": <domain>, "txtValues": [<str>], "verified": <bool>, "verifiedTime": <int>}
+        "verifiedTime" is an int in seconds since epoch, only present once the domain is verified.
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        response = self._http.post(
+            MgmtV1.tenant_domain_verification_record_path,
+            body={"tenantId": tenant_id, "domain": domain},
+        )
+        return response.json()
+
+    def verify_domain(
+        self,
+        tenant_id: str,
+        domain: str,
+    ) -> dict:
+        """
+        Verify a tenant's domain by looking up its DNS TXT record
+        (see get_domain_verification_record).
+
+        Args:
+        tenant_id (str): The ID of the tenant that owns the domain.
+        domain (str): The domain (hostname) to verify, e.g. "acme.com".
+
+        Return value (dict):
+        Return dict in the format
+             {"domain": <domain>, "verified": True, "verifiedTime": <int>}
+
+        Raise:
+        AuthException: raised if the operation fails, including when the TXT record is not found
+        """
+        response = self._http.post(
+            MgmtV1.tenant_domain_verify_path,
+            body={"tenantId": tenant_id, "domain": domain},
+        )
+        return response.json()
