@@ -454,8 +454,7 @@ class Tenant(TenantBase, HTTPBase):
 
         Return value (dict):
         Return dict in the format
-             {"domain": <domain>, "txtValues": [<str>], "verified": <bool>, "verifiedTime": <int>}
-        "verifiedTime" is an int in seconds since epoch, only present once the domain is verified.
+             {"domain": <domain>, "txtValues": [<str>]}
 
         Raise:
         AuthException: raised if the operation fails
@@ -473,7 +472,10 @@ class Tenant(TenantBase, HTTPBase):
     ) -> dict:
         """
         Verify a tenant's domain by looking up its DNS TXT record
-        (see get_domain_verification_record).
+        (see get_domain_verification_record). This is a read-only check of the current
+        DNS state: nothing is saved. When the project requires verified SSO domains, the
+        TXT record is checked again when the domain is added to the tenant, so keep it
+        published until then.
 
         Args:
         tenant_id (str): The ID of the tenant that owns the domain.
@@ -481,7 +483,7 @@ class Tenant(TenantBase, HTTPBase):
 
         Return value (dict):
         Return dict in the format
-             {"domain": <domain>, "verified": True, "verifiedTime": <int>}
+             {"domain": <domain>, "verified": True}
 
         Raise:
         AuthException: raised if the operation fails, including when the TXT record is not found

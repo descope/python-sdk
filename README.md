@@ -714,7 +714,9 @@ record = descope_client.mgmt.tenant.get_domain_verification_record(
 txt_values = record["txtValues"]
 
 # Once the TXT record is published, verify the domain.
-# Raises AuthException if the TXT record is not found.
+# Raises AuthException if the TXT record is not found. Nothing is saved: when the project
+# requires verified SSO domains, the record is checked again when the domain is added to
+# the tenant, so keep it published until then.
 result = descope_client.mgmt.tenant.verify_domain(
     tenant_id="my-custom-id",
     domain="acme.com",

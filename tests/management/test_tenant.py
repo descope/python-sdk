@@ -651,14 +651,13 @@ class TestTenant:
 
         # Test success flow
         with client.mock_mgmt_post(
-            make_response({"domain": "acme.com", "txtValues": ["descope-verification=abc"], "verified": False})
+            make_response({"domain": "acme.com", "txtValues": ["descope-verification=abc"]})
         ) as mock_post:
             resp = await client.invoke(
                 client.mgmt.tenant.get_domain_verification_record(tenant_id="t1", domain="acme.com")
             )
             assert resp["domain"] == "acme.com"
             assert resp["txtValues"] == ["descope-verification=abc"]
-            assert resp["verified"] is False
             assert_http_called(
                 mock_post,
                 client.mode,
@@ -678,12 +677,9 @@ class TestTenant:
                 await client.invoke(client.mgmt.tenant.verify_domain("t1", "acme.com"))
 
         # Test success flow
-        with client.mock_mgmt_post(
-            make_response({"domain": "acme.com", "verified": True, "verifiedTime": 1766300000})
-        ) as mock_post:
+        with client.mock_mgmt_post(make_response({"domain": "acme.com", "verified": True})) as mock_post:
             resp = await client.invoke(client.mgmt.tenant.verify_domain(tenant_id="t1", domain="acme.com"))
             assert resp["verified"] is True
-            assert resp["verifiedTime"] == 1766300000
             assert_http_called(
                 mock_post,
                 client.mode,
