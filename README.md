@@ -726,10 +726,14 @@ verified = result["verified"]
 # To skip the TXT record check for the domains a request adds, pass
 # ignore_domain_verification=True to tenant.update_settings, sso.configure_saml_settings,
 # sso.configure_saml_settings_by_metadata or sso.configure_oidc_settings.
+# Only a project-wide management key may set it: tenant-scoped keys get an error.
+# update_settings replaces the tenant's settings, so keep the current domains (and pass
+# any other setting you have changed from its default).
+current = descope_client.mgmt.tenant.load_settings("my-custom-id")
 descope_client.mgmt.tenant.update_settings(
     "my-custom-id",
-    self_provisioning_domains=[],
-    domains=["acme.com"],
+    self_provisioning_domains=current.get("selfProvisioningDomains", []),
+    domains=current.get("domains", []) + ["acme.com"],
     ignore_domain_verification=True,
 )
 ```
