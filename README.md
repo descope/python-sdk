@@ -722,6 +722,16 @@ result = descope_client.mgmt.tenant.verify_domain(
     domain="acme.com",
 )
 verified = result["verified"]
+
+# To skip the TXT record check for the domains a request adds, pass
+# ignore_domain_verification=True to tenant.update_settings, sso.configure_saml_settings,
+# sso.configure_saml_settings_by_metadata or sso.configure_oidc_settings.
+descope_client.mgmt.tenant.update_settings(
+    "my-custom-id",
+    self_provisioning_domains=[],
+    domains=["acme.com"],
+    ignore_domain_verification=True,
+)
 ```
 
 ### Manage Users

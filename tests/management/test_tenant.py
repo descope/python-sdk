@@ -424,6 +424,27 @@ class TestTenant:
                 params=None,
             )
 
+    # ignoreDomainVerification is sent only when True.
+    @pytest.mark.parametrize("ignore", [True, False])
+    async def test_update_settings_ignore_domain_verification(self, client_factory, ignore):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response()) as mock_post:
+            await client.invoke(
+                client.mgmt.tenant.update_settings(
+                    "t1",
+                    self_provisioning_domains=[],
+                    domains=["domain1.com"],
+                    ignore_domain_verification=ignore,
+                )
+            )
+            body = mock_post.call_args.kwargs["json"]
+            assert body["domains"] == ["domain1.com"]
+            if ignore:
+                assert body["ignoreDomainVerification"] is True
+            else:
+                assert "ignoreDomainVerification" not in body
+
     async def test_load_settings(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
 

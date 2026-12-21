@@ -345,6 +345,44 @@ class TestSSOSettings:
                 follow_redirects=False,
             )
 
+    # ignoreDomainVerification is sent only when True, at the top level of the request.
+    @pytest.mark.parametrize("ignore", [True, False])
+    async def test_configure_ignore_domain_verification(self, client_factory, ignore):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+        sso = client.mgmt.sso
+        calls = [
+            lambda: sso.configure_oidc_settings(
+                "tenant-id",
+                SSOOIDCSettings(name="myName", client_id="cid"),
+                ["domain.com"],
+                ignore_domain_verification=ignore,
+            ),
+            lambda: sso.configure_saml_settings(
+                "tenant-id",
+                SSOSAMLSettings(idp_url="http://dummy.com", idp_entity_id="ent1234", idp_cert="cert"),
+                None,
+                ["domain.com"],
+                ignore_domain_verification=ignore,
+            ),
+            lambda: sso.configure_saml_settings_by_metadata(
+                "tenant-id",
+                SSOSAMLSettingsByMetadata(idp_metadata_url="http://dummy.com/metadata"),
+                None,
+                ["domain.com"],
+                ignore_domain_verification=ignore,
+            ),
+        ]
+        for call in calls:
+            with client.mock_mgmt_post(make_response()) as mock_post:
+                await client.invoke(call())
+                body = mock_post.call_args.kwargs["json"]
+                assert body["domains"] == ["domain.com"]
+                assert "ignoreDomainVerification" not in body["settings"]
+                if ignore:
+                    assert body["ignoreDomainVerification"] is True
+                else:
+                    assert "ignoreDomainVerification" not in body
+
     async def test_configure_xaa_settings(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
 

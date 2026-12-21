@@ -167,6 +167,7 @@ class SSOSettingsBase:
         tenant_id: str,
         settings: SSOOIDCSettings,
         domains: Optional[List[str]],
+        ignore_domain_verification: bool = False,
     ) -> dict:
         attr_mapping = None
         if settings.attribute_mapping:
@@ -211,6 +212,8 @@ class SSOSettingsBase:
         if settings.use_pkce is not None:
             body["settings"]["usePkce"] = settings.use_pkce
         SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
+        if ignore_domain_verification:
+            body["ignoreDomainVerification"] = True
         return body
 
     @staticmethod
@@ -293,6 +296,7 @@ class SSOSettingsBase:
         settings: SSOSAMLSettings,
         redirect_url: Optional[str],
         domains: Optional[List[str]],
+        ignore_domain_verification: bool = False,
     ) -> dict:
         attr_mapping = None
         if settings.attribute_mapping:
@@ -325,6 +329,8 @@ class SSOSettingsBase:
         SSOSettingsBase._set_accepted_audiences(body["settings"], settings.accepted_audiences)
         SSOSettingsBase._set_single_logout(body["settings"], settings)
         SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
+        if ignore_domain_verification:
+            body["ignoreDomainVerification"] = True
         return body
 
     @staticmethod
@@ -333,6 +339,7 @@ class SSOSettingsBase:
         settings: SSOSAMLSettingsByMetadata,
         redirect_url: Optional[str],
         domains: Optional[List[str]],
+        ignore_domain_verification: bool = False,
     ) -> dict:
         attr_mapping = None
         if settings.attribute_mapping:
@@ -363,4 +370,6 @@ class SSOSettingsBase:
         SSOSettingsBase._set_accepted_audiences(body["settings"], settings.accepted_audiences)
         SSOSettingsBase._set_single_logout(body["settings"], settings)
         SSOSettingsBase._set_default_fga_relations(body["settings"], settings.default_fga_relations)
+        if ignore_domain_verification:
+            body["ignoreDomainVerification"] = True
         return body

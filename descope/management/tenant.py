@@ -172,6 +172,7 @@ class Tenant(TenantBase, HTTPBase):
         enforce_sso: Optional[bool] = None,
         enforce_sso_exclusions: Optional[List[str]] = None,
         federated_app_ids: Optional[List[str]] = None,
+        ignore_domain_verification: bool = False,
     ):
         """
         Update an existing tenant's session settings.
@@ -196,6 +197,7 @@ class Tenant(TenantBase, HTTPBase):
             enforce_sso (Optional[bool]): Whether to enforce SSO for the tenant.
             enforce_sso_exclusions (Optional[List[str]]): List of user IDs excluded from SSO enforcement.
             federated_app_ids (Optional[List[str]]): List of federated application IDs.
+            ignore_domain_verification (bool): Skip the DNS TXT record check for the domains this request adds, even when the project requires verified SSO domains. Sent only when True.
 
         Raise:
             AuthException: raised if update operation fails
@@ -223,6 +225,8 @@ class Tenant(TenantBase, HTTPBase):
         }
 
         body = {k: v for k, v in body.items() if v is not None}
+        if ignore_domain_verification:
+            body["ignoreDomainVerification"] = True
 
         self._http.post(MgmtV1.tenant_settings_path, body=body, params=None)
 
