@@ -15,6 +15,12 @@ class TenantAuthType(Enum):
     OIDC = "oidc"
 
 
+class SCIMKeyRevokeMode(Enum):
+    DELETE = 0
+    # The key stays in place and can be restored with scim_key.activate
+    DEACTIVATE = 1
+
+
 class SSOSetupSuiteSettingsDisabledFeatures:
     def __init__(
         self,
@@ -371,6 +377,14 @@ class MgmtV1:
     access_key_deactivate_batch_path = "/v1/mgmt/accesskey/deactivate/batch"
     access_key_delete_batch_path = "/v1/mgmt/accesskey/delete/batch"
     access_key_rotate_path = "/v1/mgmt/accesskey/rotate"
+
+    # scim key
+    scim_key_create_path = "/v1/mgmt/scim/key/create"
+    scim_key_rotate_path = "/v1/mgmt/scim/key/rotate"
+    scim_key_update_path = "/v1/mgmt/scim/key/update"
+    scim_key_revoke_path = "/v1/mgmt/scim/key/revoke"
+    scim_key_activate_path = "/v1/mgmt/scim/key/activate"
+    scim_key_load_path = "/v1/mgmt/scim/key"
 
     # analytics
     analytics_search_path = "/v1/mgmt/analytics/search"

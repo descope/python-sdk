@@ -26,6 +26,7 @@ from descope.management.password import Password
 from descope.management.permission import Permission
 from descope.management.project import Project
 from descope.management.role import Role
+from descope.management.scim_key import SCIMKey
 from descope.management.scope_claim_mapping import ScopeClaimMapping
 from descope.management.sso_application import SSOApplication
 from descope.management.sso_settings import SSOSettings
@@ -67,6 +68,7 @@ class MGMT:
         self._permission = Permission(http_client)
         self._project = Project(http_client)
         self._role = Role(http_client)
+        self._scim_key = SCIMKey(http_client)
         self._scope_claim_mapping = ScopeClaimMapping(http_client)
         self._sso = SSOSettings(http_client)
         self._sso_application = SSOApplication(http_client)
@@ -106,6 +108,11 @@ class MGMT:
     def access_key(self):
         self._ensure_management_key("access_key")
         return self._access_key
+
+    @property
+    def scim_key(self):
+        self._ensure_management_key("scim_key")
+        return self._scim_key
 
     @property
     def sso(self):
