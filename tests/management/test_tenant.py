@@ -424,6 +424,27 @@ class TestTenant:
                 params=None,
             )
 
+    # ignoreDomainVerification is sent only when True.
+    @pytest.mark.parametrize("ignore", [True, False])
+    async def test_update_settings_ignore_domain_verification(self, client_factory, ignore):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        with client.mock_mgmt_post(make_response()) as mock_post:
+            await client.invoke(
+                client.mgmt.tenant.update_settings(
+                    "t1",
+                    self_provisioning_domains=[],
+                    domains=["domain1.com"],
+                    ignore_domain_verification=ignore,
+                )
+            )
+            body = mock_post.call_args.kwargs["json"]
+            assert body["domains"] == ["domain1.com"]
+            if ignore:
+                assert body["ignoreDomainVerification"] is True
+            else:
+                assert "ignoreDomainVerification" not in body
+
     async def test_load_settings(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
 
@@ -638,5 +659,54 @@ class TestTenant:
                 headers=MGMT_HEADERS,
                 params=None,
                 json={"tenantId": "t1", "ssoId": "sso123"},
+                follow_redirects=False,
+            )
+
+    async def test_get_domain_verification_record(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flow
+        with client.mock_mgmt_post(make_response(status=500)) as _:
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.tenant.get_domain_verification_record("t1", "acme.com"))
+
+        # Test success flow
+        with client.mock_mgmt_post(
+            make_response({"domain": "acme.com", "txtValues": ["descope-verification=abc"]})
+        ) as mock_post:
+            resp = await client.invoke(
+                client.mgmt.tenant.get_domain_verification_record(tenant_id="t1", domain="acme.com")
+            )
+            assert resp["domain"] == "acme.com"
+            assert resp["txtValues"] == ["descope-verification=abc"]
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.tenant_domain_verification_record_path}",
+                headers=MGMT_HEADERS,
+                params=None,
+                json={"tenantId": "t1", "domain": "acme.com"},
+                follow_redirects=False,
+            )
+
+    async def test_verify_domain(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flow
+        with client.mock_mgmt_post(make_response(status=400)) as _:
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.tenant.verify_domain("t1", "acme.com"))
+
+        # Test success flow
+        with client.mock_mgmt_post(make_response({"domain": "acme.com", "verified": True})) as mock_post:
+            resp = await client.invoke(client.mgmt.tenant.verify_domain(tenant_id="t1", domain="acme.com"))
+            assert resp["verified"] is True
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}{MgmtV1.tenant_domain_verify_path}",
+                headers=MGMT_HEADERS,
+                params=None,
+                json={"tenantId": "t1", "domain": "acme.com"},
                 follow_redirects=False,
             )

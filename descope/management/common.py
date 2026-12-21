@@ -141,6 +141,8 @@ class MgmtV1:
     tenant_search_all_path = "/v1/mgmt/tenant/search"
     tenant_update_default_roles_path = "/v1/mgmt/tenant/updateDefaultRoles"
     tenant_generate_sso_configuration_link_path = "/v2/mgmt/tenant/adminlinks/sso/generate"
+    tenant_domain_verification_record_path = "/v1/mgmt/tenant/domain/verification/record"
+    tenant_domain_verify_path = "/v1/mgmt/tenant/domain/verify"
 
     # family
     family_create_path = "/v1/mgmt/family/create"

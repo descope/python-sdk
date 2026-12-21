@@ -704,6 +704,38 @@ sso_link = descope_client.mgmt.tenant.generate_sso_configuration_link(
     expire_time=21600,
     actor_id="my-admin-actor-id",
 )
+
+# Verify ownership of a tenant's SSO domain with a DNS TXT record.
+# First get the TXT value(s) and publish one of them on the domain.
+record = descope_client.mgmt.tenant.get_domain_verification_record(
+    tenant_id="my-custom-id",
+    domain="acme.com",
+)
+txt_values = record["txtValues"]
+
+# Once the TXT record is published, verify the domain.
+# Raises AuthException if the TXT record is not found. Nothing is saved: when the project
+# requires verified SSO domains, the record is checked again when the domain is added to
+# the tenant, so keep it published until then.
+result = descope_client.mgmt.tenant.verify_domain(
+    tenant_id="my-custom-id",
+    domain="acme.com",
+)
+verified = result["verified"]
+
+# To skip the TXT record check for the domains a request adds, pass
+# ignore_domain_verification=True to tenant.update_settings, sso.configure_saml_settings,
+# sso.configure_saml_settings_by_metadata or sso.configure_oidc_settings.
+# Only a project-wide management key may set it: tenant-scoped keys get an error.
+# update_settings replaces the tenant's settings, so keep the current domains (and pass
+# any other setting you have changed from its default).
+current = descope_client.mgmt.tenant.load_settings("my-custom-id")
+descope_client.mgmt.tenant.update_settings(
+    "my-custom-id",
+    self_provisioning_domains=current.get("selfProvisioningDomains", []),
+    domains=current.get("domains", []) + ["acme.com"],
+    ignore_domain_verification=True,
+)
 ```
 
 ### Manage Users

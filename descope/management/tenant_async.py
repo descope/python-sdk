@@ -176,6 +176,7 @@ class TenantAsync(TenantBase, AsyncHTTPBase):
         enforce_sso: Optional[bool] = None,
         enforce_sso_exclusions: Optional[List[str]] = None,
         federated_app_ids: Optional[List[str]] = None,
+        ignore_domain_verification: bool = False,
     ):
         """
         Update an existing tenant's session settings.
@@ -200,6 +201,7 @@ class TenantAsync(TenantBase, AsyncHTTPBase):
             enforce_sso (Optional[bool]): Whether to enforce SSO for the tenant.
             enforce_sso_exclusions (Optional[List[str]]): List of user IDs excluded from SSO enforcement.
             federated_app_ids (Optional[List[str]]): List of federated application IDs.
+            ignore_domain_verification (bool): Skip the DNS TXT record check for the domains this request adds, even when the project requires verified SSO domains. Sent only when True.
 
         Raise:
             AuthException: raised if update operation fails
@@ -227,6 +229,8 @@ class TenantAsync(TenantBase, AsyncHTTPBase):
         }
 
         body = {k: v for k, v in body.items() if v is not None}
+        if ignore_domain_verification:
+            body["ignoreDomainVerification"] = True
 
         await self._http.post(MgmtV1.tenant_settings_path, body=body, params=None)
 
@@ -442,3 +446,58 @@ class TenantAsync(TenantBase, AsyncHTTPBase):
             MgmtV1.tenant_revoke_sso_configuration_link_path,
             body=body,
         )
+
+    async def get_domain_verification_record(
+        self,
+        tenant_id: str,
+        domain: str,
+    ) -> dict:
+        """
+        Get the DNS TXT record that proves ownership of a domain for a tenant's SSO.
+        Publish one of the returned TXT values on the domain, then call verify_domain.
+
+        Args:
+        tenant_id (str): The ID of the tenant that owns the domain.
+        domain (str): The domain (hostname) to verify, e.g. "acme.com".
+
+        Return value (dict):
+        Return dict in the format
+             {"domain": <domain>, "txtValues": [<str>]}
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        response = await self._http.post(
+            MgmtV1.tenant_domain_verification_record_path,
+            body={"tenantId": tenant_id, "domain": domain},
+        )
+        return response.json()
+
+    async def verify_domain(
+        self,
+        tenant_id: str,
+        domain: str,
+    ) -> dict:
+        """
+        Verify a tenant's domain by looking up its DNS TXT record
+        (see get_domain_verification_record). This is a read-only check of the current
+        DNS state: nothing is saved. When the project requires verified SSO domains, the
+        TXT record is checked again when the domain is added to the tenant, so keep it
+        published until then.
+
+        Args:
+        tenant_id (str): The ID of the tenant that owns the domain.
+        domain (str): The domain (hostname) to verify, e.g. "acme.com".
+
+        Return value (dict):
+        Return dict in the format
+             {"domain": <domain>, "verified": True}
+
+        Raise:
+        AuthException: raised if the operation fails, including when the TXT record is not found
+        """
+        response = await self._http.post(
+            MgmtV1.tenant_domain_verify_path,
+            body={"tenantId": tenant_id, "domain": domain},
+        )
+        return response.json()

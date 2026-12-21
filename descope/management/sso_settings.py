@@ -539,6 +539,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         tenant_id: str,
         settings: SSOOIDCSettings,
         domains: Optional[List[str]] = None,
+        ignore_domain_verification: bool = False,
     ):
         """
         Configure SSO OIDC settings for a tenant.
@@ -547,6 +548,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         tenant_id (str): The tenant ID to be configured
         settings (SSOOIDCSettings): The OIDC settings to be configured for this tenant (all settings parameters are required).
         domains (List[str]): Optional,domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
+        ignore_domain_verification (bool): Optional, skip the DNS TXT record check for the domains this request adds, even when the project requires verified SSO domains. Sent only when True.
 
         Raise:
         AuthException: raised if configuration operation fails
@@ -554,7 +556,9 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
 
         self._http.post(
             MgmtV1.sso_configure_oidc_settings,
-            body=SSOSettings._compose_configure_oidc_settings_body(tenant_id, settings, domains),
+            body=SSOSettings._compose_configure_oidc_settings_body(
+                tenant_id, settings, domains, ignore_domain_verification
+            ),
         )
 
     def configure_saml_settings(
@@ -563,6 +567,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         settings: SSOSAMLSettings,
         redirect_url: Optional[str] = None,
         domains: Optional[List[str]] = None,
+        ignore_domain_verification: bool = False,
     ):
         """
         Configure SSO SAML settings for a tenant.
@@ -573,6 +578,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
             settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional,the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
+        ignore_domain_verification (bool): Optional, skip the DNS TXT record check for the domains this request adds, even when the project requires verified SSO domains. Sent only when True.
 
         Raise:
         AuthException: raised if configuration operation fails
@@ -580,7 +586,9 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
 
         self._http.post(
             MgmtV1.sso_configure_saml_settings,
-            body=SSOSettings._compose_configure_saml_settings_body(tenant_id, settings, redirect_url, domains),
+            body=SSOSettings._compose_configure_saml_settings_body(
+                tenant_id, settings, redirect_url, domains, ignore_domain_verification
+            ),
         )
 
     def configure_saml_settings_by_metadata(
@@ -589,6 +597,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         settings: SSOSAMLSettingsByMetadata,
         redirect_url: Optional[str] = None,
         domains: Optional[List[str]] = None,
+        ignore_domain_verification: bool = False,
     ):
         """
         Configure SSO SAML settings for a tenant by fetching them from an IDP metadata URL.
@@ -599,6 +608,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
             settings.default_sso_roles: use an empty list to clear the tenant's default SSO roles, or None to keep the stored ones.
         redirect_url (str): Optional, the Redirect URL to use after successful authentication, or empty string to reset it (if not given it has to be set when starting an SSO authentication via the request).
         domains (List[str]): Optional, domains used to associate users authenticating via SSO with this tenant. Use empty list or None to reset them.
+        ignore_domain_verification (bool): Optional, skip the DNS TXT record check for the domains this request adds, even when the project requires verified SSO domains. Sent only when True.
 
         Raise:
         AuthException: raised if configuration operation fails
@@ -607,7 +617,7 @@ class SSOSettings(SSOSettingsBase, HTTPBase):
         self._http.post(
             MgmtV1.sso_configure_saml_by_metadata_settings,
             body=SSOSettings._compose_configure_saml_settings_by_metadata_body(
-                tenant_id, settings, redirect_url, domains
+                tenant_id, settings, redirect_url, domains, ignore_domain_verification
             ),
         )
 
