@@ -3082,6 +3082,84 @@ class TestUser:
                 follow_redirects=False,
             )
 
+    async def test_list_last_tenants(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flows
+        with client.mock_mgmt_post(make_response(status=500)):
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.user.list_last_tenants("user1"))
+
+        # Test success flow
+        last_tenants = {"lastTenants": [{"appId": "app1", "tenantId": "t1", "modifiedTime": 1700000000}]}
+        with client.mock_mgmt_post(make_response(last_tenants)) as mock_post:
+            resp = await client.invoke(client.mgmt.user.list_last_tenants("user1"))
+            assert resp == last_tenants
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}/v1/mgmt/user/lasttenants/list",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={"loginId": "user1"},
+                follow_redirects=False,
+            )
+
+    async def test_set_last_tenant(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flows
+        with client.mock_mgmt_post(make_response(status=500)):
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.user.set_last_tenant("user1", "app1", "t1"))
+
+        # Test success flow
+        with client.mock_mgmt_post(make_response({})) as mock_post:
+            assert await client.invoke(client.mgmt.user.set_last_tenant("user1", "app1", "t1")) is None
+            assert_http_called(
+                mock_post,
+                client.mode,
+                f"{DEFAULT_BASE_URL}/v1/mgmt/user/lasttenant/set",
+                headers={
+                    **default_headers,
+                    "Authorization": f"Bearer {PROJECT_ID}:key",
+                    "x-descope-project-id": PROJECT_ID,
+                },
+                params=None,
+                json={"loginId": "user1", "appId": "app1", "tenantId": "t1"},
+                follow_redirects=False,
+            )
+
+    async def test_delete_last_tenant(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
+
+        # Test failed flows
+        with client.mock_mgmt_post(make_response(status=500)):
+            with pytest.raises(AuthException):
+                await client.invoke(client.mgmt.user.delete_last_tenant("user1", "app1"))
+
+        # Test success flow, for a single application and for all applications
+        for args, app_id in [(("user1", "app1"), "app1"), (("user1",), "")]:
+            with client.mock_mgmt_post(make_response({})) as mock_post:
+                assert await client.invoke(client.mgmt.user.delete_last_tenant(*args)) is None
+                assert_http_called(
+                    mock_post,
+                    client.mode,
+                    f"{DEFAULT_BASE_URL}/v1/mgmt/user/lasttenant/delete",
+                    headers={
+                        **default_headers,
+                        "Authorization": f"Bearer {PROJECT_ID}:key",
+                        "x-descope-project-id": PROJECT_ID,
+                    },
+                    params=None,
+                    json={"loginId": "user1", "appId": app_id},
+                    follow_redirects=False,
+                )
+
     async def test_list_trusted_devices(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT, False, "key")
 

@@ -2218,6 +2218,75 @@ class User(UserBase, HTTPBase):
         )
         return response.json()
 
+    def list_last_tenants(
+        self,
+        login_id: str,
+    ) -> dict:
+        """
+        List the tenant the user last selected in each application. When the project's
+        restoreLastTenant setting is on, that tenant is selected again at the user's next
+        sign-in to the application when no tenant is specified.
+
+        Args:
+        login_id (str): The login ID of the user.
+
+        Return value (dict):
+        Return dict in the format
+            {"lastTenants": [{"appId": "...", "tenantId": "...", "modifiedTime": <epoch seconds>}]}
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        response = self._http.post(
+            MgmtV1.user_list_last_tenants_path,
+            body={"loginId": login_id},
+        )
+        return response.json()
+
+    def set_last_tenant(
+        self,
+        login_id: str,
+        app_id: str,
+        tenant_id: str,
+    ):
+        """
+        Set the tenant the user last selected in the given application. The user must be a
+        member of the tenant. The value is stored even when the project's restoreLastTenant
+        setting is off.
+
+        Args:
+        login_id (str): The login ID of the user.
+        app_id (str): The application ID.
+        tenant_id (str): The tenant ID.
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        self._http.post(
+            MgmtV1.user_set_last_tenant_path,
+            body={"loginId": login_id, "appId": app_id, "tenantId": tenant_id},
+        )
+
+    def delete_last_tenant(
+        self,
+        login_id: str,
+        app_id: str = "",
+    ):
+        """
+        Delete the tenant the user last selected in the given application.
+
+        Args:
+        login_id (str): The login ID of the user.
+        app_id (str): Optional, the application ID. Leave empty to delete the user's values for all applications.
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        self._http.post(
+            MgmtV1.user_delete_last_tenant_path,
+            body={"loginId": login_id, "appId": app_id},
+        )
+
     def list_trusted_devices(
         self,
         identifiers: List[str],

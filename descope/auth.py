@@ -198,6 +198,7 @@ class Auth(AuthBase):
         tenant_id: str,
         refresh_token: str,
         audience: str | None | Iterable[str] = None,
+        sso_app_id: str | None = None,
     ) -> dict:
         if not refresh_token:
             raise AuthException(
@@ -206,8 +207,11 @@ class Auth(AuthBase):
                 "Refresh token is required to refresh a session",
             )
 
+        body: dict = {"tenant": tenant_id}
+        if sso_app_id:
+            body["ssoAppId"] = sso_app_id
         uri = EndpointsV1.select_tenant_path
-        response = self._http.post(uri, body={"tenant": tenant_id}, pswd=refresh_token)
+        response = self._http.post(uri, body=body, pswd=refresh_token)
 
         resp = response.json()
         jwt_response = self.generate_jwt_response(

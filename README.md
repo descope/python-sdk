@@ -510,6 +510,14 @@ tenant_id_ = "t1"
 jwt_response = descope_client.select_tenant(tenant_id, refresh_token)
 ```
 
+When the project's `restoreLastTenant` setting is on, the selected tenant is remembered for the application
+the session signed in to, and selected again at the user's next sign-in to that application when no tenant is specified.
+To remember the selection for a specific application, pass its ID:
+
+```python
+jwt_response = descope_client.select_tenant(tenant_id, refresh_token, sso_app_id="appId1")
+```
+
 ### Logging Out
 
 You can log out a user from an active session by providing their `refresh_token` for that session.
@@ -848,6 +856,19 @@ user = descope_client.mgmt.user.remove_sso_apps(
 	login_id="desmond@descope.com",
 	sso_app_ids=["appId1", "appId2"]
 )
+
+# Manage the tenant a user last selected in each application. When the project's
+# restoreLastTenant setting is on, that tenant is selected again at the user's next
+# sign-in to the application when no tenant is specified.
+last_tenants_resp = descope_client.mgmt.user.list_last_tenants("desmond@descope.com")
+for last_tenant in last_tenants_resp["lastTenants"]:
+    # Do something with last_tenant["appId"], last_tenant["tenantId"] and last_tenant["modifiedTime"]
+    pass
+# The user must be a member of the tenant
+descope_client.mgmt.user.set_last_tenant("desmond@descope.com", app_id="appId1", tenant_id="tenantId1")
+descope_client.mgmt.user.delete_last_tenant("desmond@descope.com", app_id="appId1")
+# Omit the application ID to delete the user's values for all applications
+descope_client.mgmt.user.delete_last_tenant("desmond@descope.com")
 
 # User deletion cannot be undone. Use carefully.
 descope_client.mgmt.user.delete("desmond@descope.com")
