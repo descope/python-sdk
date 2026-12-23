@@ -518,6 +518,12 @@ To remember the selection for a specific application, pass its ID:
 jwt_response = descope_client.select_tenant(tenant_id, refresh_token, sso_app_id="appId1")
 ```
 
+To sign in to a specific application and get the tenant the user last selected in it, pass its ID as `sso_app_id` in `LoginOptions`:
+
+```python
+masked_email = descope_client.otp.sign_in(DeliveryMethod.EMAIL, login_id, LoginOptions(sso_app_id="appId1"))
+```
+
 ### Logging Out
 
 You can log out a user from an active session by providing their `refresh_token` for that session.

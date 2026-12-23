@@ -128,6 +128,7 @@ class LoginOptions:
             str
         ] = None,  # for overriding the default template (templates that are being sent via email / text message)
         locale: Optional[str] = None,
+        sso_app_id: Optional[str] = None,  # the federated application the user signs in to, for restoreLastTenant
     ):
         self.stepup = stepup
         self.customClaims = custom_claims
@@ -140,6 +141,8 @@ class LoginOptions:
             self.templateId = template_id
         if locale is not None:
             self.locale = locale
+        if sso_app_id:
+            self.ssoAppId = sso_app_id
 
 
 class AccessKeyLoginOptions:

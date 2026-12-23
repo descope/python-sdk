@@ -71,6 +71,30 @@ class TestOTP:
             follow_redirects=False,
         )
 
+    async def test_sign_in_forwards_sso_app_id(self, client_factory):
+        client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT)
+
+        with client.mock_post(make_response({"maskedEmail": "du***@***my.com"})) as mock_post:
+            await client.invoke(
+                client.otp.sign_in(DeliveryMethod.EMAIL, "dummy@dummy.com", LoginOptions(sso_app_id="app1"))
+            )
+        assert_http_called(
+            mock_post,
+            client.mode,
+            f"{common.DEFAULT_BASE_URL}{EndpointsV1.sign_in_auth_otp_path}/email",
+            headers={
+                **common.default_headers,
+                "Authorization": f"Bearer {PROJECT_ID}",
+                "x-descope-project-id": PROJECT_ID,
+            },
+            params=None,
+            json={
+                "loginId": "dummy@dummy.com",
+                "loginOptions": {"stepup": False, "customClaims": None, "mfa": False, "ssoAppId": "app1"},
+            },
+            follow_redirects=False,
+        )
+
     async def test_sign_up(self, client_factory):
         client = client_factory.make(PROJECT_ID, PUBLIC_KEY_DICT)
         user = {"name": "John", "email": "dummy@dummy.com"}
