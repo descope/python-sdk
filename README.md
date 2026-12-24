@@ -510,9 +510,9 @@ tenant_id_ = "t1"
 jwt_response = descope_client.select_tenant(tenant_id, refresh_token)
 ```
 
-When the project's `restoreLastTenant` setting is on, the selected tenant is remembered for the application
-the session signed in to, and selected again at the user's next sign-in to that application when no tenant is specified.
-To remember the selection for a specific application, pass its ID:
+When the project's `restoreLastTenant` setting is on and the selection names an application, the selected tenant is
+remembered for that application, and selected again at the user's next sign-in to it when no tenant is specified.
+To name the application, pass its ID:
 
 ```python
 jwt_response = descope_client.select_tenant(tenant_id, refresh_token, sso_app_id="appId1")

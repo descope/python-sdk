@@ -394,7 +394,7 @@ class DescopeClient(DescopeClientBase):
         refresh_token (str): The refresh token that will be used to refresh the session token, if needed
         tenant_id (str): The tenant id to place on JWT
         sso_app_id (str): Optional, the application the selection is remembered for when the project's
-            restoreLastTenant setting is on. Defaults to the application the session signed in to.
+            restoreLastTenant setting is on. Without it, the selection is not remembered.
 
         Return value (dict):
         Return dict includes the session token, refresh token, with the tenant id on the jwt

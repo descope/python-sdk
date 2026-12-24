@@ -351,7 +351,7 @@ class DescopeClientAsync(DescopeClientBase):
         """Add a selected tenant claim to the JWT.
 
         sso_app_id is optional: the application the selection is remembered for when the project's
-        restoreLastTenant setting is on. Defaults to the application the session signed in to.
+        restoreLastTenant setting is on. Without it, the selection is not remembered.
         """
         self._ensure_present(refresh_token, "Refresh token is required to refresh a session", ERROR_TYPE_INVALID_TOKEN)
         return await self._auth.select_tenant(tenant_id, refresh_token, sso_app_id=sso_app_id)
