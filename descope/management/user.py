@@ -2228,7 +2228,7 @@ class User(UserBase, HTTPBase):
         sign-in to the application when no tenant is specified.
 
         Args:
-        login_id (str): The login ID of the user.
+        login_id (str): The login ID or user ID of the user.
 
         Return value (dict):
         Return dict in the format
@@ -2255,7 +2255,7 @@ class User(UserBase, HTTPBase):
         setting is off.
 
         Args:
-        login_id (str): The login ID of the user.
+        login_id (str): The login ID or user ID of the user.
         app_id (str): The application ID.
         tenant_id (str): The tenant ID.
 
@@ -2276,7 +2276,7 @@ class User(UserBase, HTTPBase):
         Delete the tenant the user last selected in the given application.
 
         Args:
-        login_id (str): The login ID of the user.
+        login_id (str): The login ID or user ID of the user.
         app_id (str): Optional, the application ID. Leave empty to delete the user's values for all applications.
 
         Raise:
