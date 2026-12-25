@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.21.0](https://github.com/descope/python-sdk/compare/descope-2.20.0...descope-2.21.0) (2026-12-25)
+
+
+### Features
+
+* **access-key:** support resource-scoped access keys ([#1799](https://github.com/descope/python-sdk/issues/1799)) ([ac29a0e](https://github.com/descope/python-sdk/commit/ac29a0e303e01d145f8b65f287117cfee0148727))
+* **license:** send x-descope-fga-license header on FGA requests ([#1801](https://github.com/descope/python-sdk/issues/1801)) ([913c45e](https://github.com/descope/python-sdk/commit/913c45e2f99ce49c2d10b0f153d8b88dc261edc8))
+* manage the tenant a user last selected per application ([#1819](https://github.com/descope/python-sdk/issues/1819)) ([09d551f](https://github.com/descope/python-sdk/commit/09d551f931ee313805e7beffeb625316e0d40922))
+* **mgmt:** add SCIM key management with expiry and permitted IPs ([#1813](https://github.com/descope/python-sdk/issues/1813)) ([8d7fed5](https://github.com/descope/python-sdk/commit/8d7fed5e7c97a212b91a9c39e2ed9c28d7267393))
+* **mgmt:** add tenant SSO domain verification ([#1815](https://github.com/descope/python-sdk/issues/1815)) ([138e203](https://github.com/descope/python-sdk/commit/138e203130059b8e1f847d6b73609fbae908441b))
+
+
+### Documentation
+
+* **readme:** create the resource-bound key example without a user ([#1804](https://github.com/descope/python-sdk/issues/1804)) ([0821519](https://github.com/descope/python-sdk/commit/0821519f4636c56d09b94d973ab4f99ff52fa203))
+
 ## [2.20.0](https://github.com/descope/python-sdk/compare/descope-2.19.0...descope-2.20.0) (2026-12-05)
 
 
