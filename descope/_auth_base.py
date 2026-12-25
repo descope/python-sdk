@@ -344,17 +344,23 @@ class AuthBase:
         return audience
 
     @staticmethod
-    def _access_key_audience_error(
-        e: jwt.PyJWTError, login_options: AccessKeyLoginOptions | None
-    ) -> jwt.InvalidAudienceError:
+    def _is_audience_error(e: AuthException) -> bool:
+        return isinstance(e.__cause__, (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError))
+
+    @staticmethod
+    def _access_key_audience_error(e: AuthException, login_options: AccessKeyLoginOptions | None) -> AuthException:
         if login_options is not None and login_options.resource:
-            return jwt.InvalidAudienceError(
-                f"{e}. The token is not issued for AccessKeyLoginOptions.resource, which happens when the "
-                "access key is not bound to a resource: exchange it without the resource option"
+            return AuthException(
+                e.status_code,
+                e.error_type,
+                f"{e.error_message}. The token is not issued for AccessKeyLoginOptions.resource, which happens when the "
+                "access key is not bound to a resource: exchange it without the resource option",
             )
-        return jwt.InvalidAudienceError(
-            f"{e}. For an access key bound to a resource, pass audience (one of the resource's URIs) "
-            "or set AccessKeyLoginOptions.resource"
+        return AuthException(
+            e.status_code,
+            e.error_type,
+            f"{e.error_message}. For an access key bound to a resource, pass audience (one of the resource's URIs) "
+            "or set AccessKeyLoginOptions.resource",
         )
 
     @staticmethod
@@ -491,6 +497,10 @@ class AuthBase:
         except (InvalidSignature, ValueError) as e:
             raise jwt.InvalidSignatureError("Signature verification failed") from e
 
+    @staticmethod
+    def _invalid_token_error(e: jwt.InvalidTokenError) -> AuthException:
+        return AuthException(401, ERROR_TYPE_INVALID_TOKEN, f"Received invalid token during jwt validation. Error: {e}")
+
     def _decode_and_verify_token(
         self,
         token: str,
@@ -511,7 +521,10 @@ class AuthBase:
         options: Any = {}
         if alg_header == ML_DSA_44:
             # PyJWT has no ML-DSA: verify the signature first, then PyJWT validates only the claims
-            self._verify_mldsa44_signature(token, key)
+            try:
+                self._verify_mldsa44_signature(token, key)
+            except jwt.InvalidSignatureError as e:
+                raise self._invalid_token_error(e) from e
             options = _CLAIMS_ONLY_OPTIONS
         else:
             key = key.key
@@ -560,6 +573,8 @@ class AuthBase:
                 ERROR_TYPE_INVALID_TOKEN,
                 "Received expired token (exp in past) during jwt validation. (sometimes can be due to time glitch (between machines), try to set the jwt_validation_leeway parameter (in DescopeClient) to higher value than 5sec which is the default)",
             )
+        except jwt.InvalidTokenError as e:
+            raise self._invalid_token_error(e) from e
 
         claims["jwt"] = token
         return claims

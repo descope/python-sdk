@@ -773,17 +773,17 @@ class TestAuth(common.DescopeTest):
         self.assertEqual(res["keyId"], "key-id")
 
         # An explicit audience wins over the resource option
-        with self.assertRaises(jwt.InvalidAudienceError):
+        with self.assertRaises(AuthException):
             exchange(
                 audience="https://other.example.com",
                 login_options=AccessKeyLoginOptions(resource="https://api.example.com"),
             )
 
         # Neither: the error says how to fix it
-        with self.assertRaises(jwt.InvalidAudienceError) as cm:
+        with self.assertRaises(AuthException) as cm:
             exchange()
         self.assertIn("pass audience", str(cm.exception))
-        with self.assertRaises(jwt.InvalidAudienceError) as cm:
+        with self.assertRaises(AuthException) as cm:
             exchange(login_options=AccessKeyLoginOptions(custom_claims={"k1": "v1"}))
         self.assertIn("AccessKeyLoginOptions.resource", str(cm.exception))
 
@@ -800,7 +800,7 @@ class TestAuth(common.DescopeTest):
             with patch("httpx.post") as mock_post:
                 mock_post.return_value.is_success = True
                 mock_post.return_value.json.return_value = {"sessionJwt": rsa_token(claims)}
-                with self.assertRaises(jwt.InvalidAudienceError) as cm:
+                with self.assertRaises(AuthException) as cm:
                     auth.exchange_access_key(access_key="dummy access key", login_options=loc)
             self.assertIn("not bound to a resource", str(cm.exception))
 
@@ -1512,7 +1512,7 @@ class TestAuth(common.DescopeTest):
                 {self.public_key_dict["kid"]: (mock.Mock(), "ES384")},
             ):
                 with patch.object(auth, "_fetch_public_keys"):
-                    with self.assertRaises(jwt.InvalidAudienceError) as cm:
+                    with self.assertRaises(AuthException) as cm:
                         auth.validate_session("dummy_token")
 
                     # Verify the error is about invalid audience
@@ -1742,16 +1742,16 @@ class TestAuthMLDSA(common.DescopeTest):
         forged = unsigned_token(
             {"alg": "ML-DSA-44", "kid": "mldsa-kid", "typ": "JWT"}, session_claims(self.dummy_project_id, sub="other")
         )
-        with self.assertRaises(jwt.InvalidSignatureError):
+        with self.assertRaises(AuthException):
             auth.validate_session(f"{forged}.{signature}")
-        with self.assertRaises(jwt.InvalidSignatureError):
+        with self.assertRaises(AuthException):
             auth.validate_session(f"{signing_input}.{b64url(bytes(2420))}")
 
         expired = mldsa_token(session_claims(self.dummy_project_id, exp=int(time.time()) - 60))
         with self.assertRaises(AuthException) as cm:
             auth.validate_session(expired)
         self.assertEqual(cm.exception.status_code, 401)
-        with self.assertRaises(jwt.InvalidAudienceError):
+        with self.assertRaises(AuthException):
             auth.validate_session(mldsa_token(session_claims(self.dummy_project_id, aud="other")))
         project_aud = mldsa_token(session_claims(self.dummy_project_id, aud=[self.dummy_project_id, "other"]))
         self.assertEqual(auth.validate_session(project_aud)["userId"], "user-id")

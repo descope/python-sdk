@@ -5,8 +5,6 @@ from http import HTTPStatus
 from threading import Lock
 from typing import Iterable, Optional
 
-import jwt
-
 from descope._auth_base import AuthBase
 from descope.common import (
     REFRESH_SESSION_COOKIE_NAME,
@@ -78,11 +76,11 @@ class Auth(AuthBase):
                 user_jwt=False,
                 audience=validation_audience,
             )
-        except (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError) as e:
+        except AuthException as e:
             # An explicit audience is the caller's choice, so its error is left as is
-            if audience is not None:
+            if audience is not None or not self._is_audience_error(e):
                 raise
-            raise self._access_key_audience_error(e, login_options) from e
+            raise self._access_key_audience_error(e, login_options) from e.__cause__
 
     def _fetch_public_keys(self) -> None:
         # This function called under mutex protection so no need to acquire it once again
