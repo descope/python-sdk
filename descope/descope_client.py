@@ -385,6 +385,7 @@ class DescopeClient(DescopeClientBase):
         self,
         tenant_id: str,
         refresh_token: str,
+        sso_app_id: str | None = None,
     ) -> dict:
         """
         Add to JWT a selected tenant claim
@@ -392,6 +393,8 @@ class DescopeClient(DescopeClientBase):
         Args:
         refresh_token (str): The refresh token that will be used to refresh the session token, if needed
         tenant_id (str): The tenant id to place on JWT
+        sso_app_id (str): Optional, the application the selection is remembered for when the project's
+            restoreLastTenant setting is on. Without it, the selection is not remembered.
 
         Return value (dict):
         Return dict includes the session token, refresh token, with the tenant id on the jwt
@@ -399,7 +402,7 @@ class DescopeClient(DescopeClientBase):
         Raise:
         AuthException: Exception is raised if session is not authorized or another error occurs
         """
-        return self._auth.select_tenant(tenant_id, refresh_token)
+        return self._auth.select_tenant(tenant_id, refresh_token, sso_app_id=sso_app_id)
 
     def get_last_response(self):
         """

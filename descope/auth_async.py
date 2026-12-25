@@ -268,6 +268,7 @@ class AuthAsync(AuthBase):
         tenant_id: str,
         refresh_token: str,
         audience: str | None | Iterable[str] = None,
+        sso_app_id: str | None = None,
     ) -> dict:
         if not refresh_token:
             raise AuthException(
@@ -276,7 +277,10 @@ class AuthAsync(AuthBase):
                 "Refresh token is required to refresh a session",
             )
 
-        response = await self._http.post(EndpointsV1.select_tenant_path, body={"tenant": tenant_id}, pswd=refresh_token)
+        body: dict = {"tenant": tenant_id}
+        if sso_app_id:
+            body["ssoAppId"] = sso_app_id
+        response = await self._http.post(EndpointsV1.select_tenant_path, body=body, pswd=refresh_token)
         return await self.prepare_jwt_response(
             response.json(), response.cookies.get(REFRESH_SESSION_COOKIE_NAME, None), audience
         )
