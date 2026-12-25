@@ -954,7 +954,7 @@ wheels = [
 
 [[package]]
 name = "descope"
-version = "2.20.0"
+version = "2.21.0"
 source = { editable = "." }
 default-groups = "all"
 dependencies = [
