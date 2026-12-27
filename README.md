@@ -922,6 +922,14 @@ users = users_resp["users"]
     for user in users:
         # Do something
 
+# Search the users disabled in a tenant: status_tenant_id matches each user's status in that tenant
+# instead of the project status
+users_resp = descope_client.mgmt.user.search_all(
+    tenant_ids=["my-tenant-id"],
+    statuses=["disabled"],
+    status_tenant_id="my-tenant-id",
+)
+
 # Get users' authentication history
 users_history_resp = descope_client.mgmt.user.history(["user-id-1", "user-id-2"])
     for user_history in users_history_resp:

@@ -1251,6 +1251,7 @@ class TestUser:
                     ["r1"],
                     lock_reasons=["password", "totp"],
                     temp_lock_reasons=["recovery_codes"],
+                    status_tenant_id="t1",
                 )
             )
             users = resp["users"]
@@ -1275,6 +1276,7 @@ class TestUser:
                     "withTestUser": False,
                     "lockReasons": ["password", "totp"],
                     "tempLockReasons": ["recovery_codes"],
+                    "statusTenantId": "t1",
                 },
                 follow_redirects=False,
             )
@@ -1529,6 +1531,7 @@ class TestUser:
                     ["r1"],
                     lock_reasons=["password", "totp"],
                     temp_lock_reasons=["recovery_codes"],
+                    status_tenant_id="t1",
                 )
             )
             users = resp["users"]
@@ -1553,6 +1556,7 @@ class TestUser:
                     "withTestUser": True,
                     "lockReasons": ["password", "totp"],
                     "tempLockReasons": ["recovery_codes"],
+                    "statusTenantId": "t1",
                 },
                 follow_redirects=False,
             )

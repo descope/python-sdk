@@ -757,6 +757,7 @@ class UserAsync(UserBase, AsyncHTTPBase):
         lock_reasons: Optional[List[str]] = None,
         temp_lock_reasons: Optional[List[str]] = None,
         scim_only: bool = False,
+        status_tenant_id: Optional[str] = None,
     ) -> dict:
         """
         Search all users.
@@ -793,6 +794,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             reasons are returned. Allowed values: "password", "recovery_codes", "security_questions" (TOTP has no temporary lock).
             A user is temporarily locked while its tempLockExpiration (unix seconds, 0 when none) is greater than now.
         scim_only (bool): Optional, return only users that were provisioned or updated by SCIM.
+        status_tenant_id (str): Optional, match statuses, and sorting by status, by each user's status in this tenant instead of
+            the project status. Does not filter by tenant: also set tenant_ids to return only the tenant's users.
 
         Return value (dict):
         Return dict in the format
@@ -864,6 +867,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             body["tempLockReasons"] = temp_lock_reasons
         if scim_only:
             body["scimOnly"] = scim_only
+        if status_tenant_id is not None:
+            body["statusTenantId"] = status_tenant_id
 
         response = await self._http.post(
             MgmtV1.users_search_path,
@@ -895,6 +900,7 @@ class UserAsync(UserBase, AsyncHTTPBase):
         dependent: Optional[bool] = None,
         lock_reasons: Optional[List[str]] = None,
         temp_lock_reasons: Optional[List[str]] = None,
+        status_tenant_id: Optional[str] = None,
     ) -> dict:
         """
         Search all test users.
@@ -927,6 +933,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
         temp_lock_reasons (List[str]): Optional list of lock reasons. Only users currently temporarily locked with one of these
             reasons are returned. Allowed values: "password", "recovery_codes", "security_questions" (TOTP has no temporary lock).
             A user is temporarily locked while its tempLockExpiration (unix seconds, 0 when none) is greater than now.
+        status_tenant_id (str): Optional, match statuses, and sorting by status, by each user's status in this tenant instead of
+            the project status. Does not filter by tenant: also set tenant_ids to return only the tenant's users.
 
         Return value (dict):
         Return dict in the format
@@ -993,6 +1001,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             body["lockReasons"] = lock_reasons
         if temp_lock_reasons is not None:
             body["tempLockReasons"] = temp_lock_reasons
+        if status_tenant_id is not None:
+            body["statusTenantId"] = status_tenant_id
 
         response = await self._http.post(
             MgmtV1.test_users_search_path,
