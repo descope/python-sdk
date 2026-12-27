@@ -35,9 +35,9 @@
 | descope/management/outbound\_application\_async.py      |      119 |        1 |     99% |       626 |
 | descope/management/role.py                              |       47 |        1 |     98% |       321 |
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
-| descope/management/user.py                              |      336 |        4 |     99% |831, 1207, 1209, 1211 |
-| descope/management/user\_async.py                       |      337 |        4 |     99% |836, 1212, 1214, 1216 |
-|                                               **TOTAL** | **7255** |  **106** | **99%** |           |
+| descope/management/user.py                              |      340 |        4 |     99% |834, 1217, 1219, 1221 |
+| descope/management/user\_async.py                       |      341 |        4 |     99% |839, 1222, 1224, 1226 |
+|                                               **TOTAL** | **7263** |  **106** | **99%** |           |
 
 82 files skipped due to complete coverage.
 
