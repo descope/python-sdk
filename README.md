@@ -4,12 +4,12 @@
 
 | Name                                                    |    Stmts |     Miss |   Cover |   Missing |
 |-------------------------------------------------------- | -------: | -------: | ------: | --------: |
-| descope/\_auth\_base.py                                 |      297 |        1 |     99% |       218 |
+| descope/\_auth\_base.py                                 |      308 |        1 |     99% |       218 |
 | descope/\_authmethod\_base.py                           |       13 |        1 |     92% |        15 |
 | descope/\_client\_base.py                               |       97 |        3 |     97% |49, 150, 200 |
 | descope/\_http\_base.py                                 |       11 |        1 |     91% |         8 |
-| descope/auth.py                                         |      106 |        3 |     97% |102, 153, 189 |
-| descope/auth\_async.py                                  |      135 |        2 |     99% |  170, 205 |
+| descope/auth.py                                         |      105 |        3 |     97% |100, 151, 187 |
+| descope/auth\_async.py                                  |      134 |        1 |     99% |       168 |
 | descope/authmethod/\_enchantedlink\_base.py             |       64 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_magiclink\_base.py                 |       61 |        7 |     89% |74, 103, 105, 107, 127, 129, 131 |
 | descope/authmethod/\_otp\_base.py                       |       64 |        7 |     89% |60, 97, 99, 101, 124, 126, 128 |
@@ -37,7 +37,7 @@
 | descope/management/role\_async.py                       |       47 |        1 |     98% |       323 |
 | descope/management/user.py                              |      340 |        4 |     99% |834, 1217, 1219, 1221 |
 | descope/management/user\_async.py                       |      341 |        4 |     99% |839, 1222, 1224, 1226 |
-|                                               **TOTAL** | **7263** |  **106** | **99%** |           |
+|                                               **TOTAL** | **7272** |  **105** | **99%** |           |
 
 82 files skipped due to complete coverage.
 
