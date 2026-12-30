@@ -89,6 +89,7 @@ These sections show how to use the SDK to perform permission and user management
 19. [Manage Descopers](#manage-descopers)
 20. [Manage Management Keys](#manage-management-keys)
 21. [Manage Engines](#manage-engines)
+22. [Manage Custom Groups](#manage-custom-groups)
 
 If you wish to run any of our code samples and play with them, check out our [Code Samples](#code-samples) section.
 
@@ -1665,6 +1666,104 @@ groups_resp = descope_client.mgmt.group.load_all_group_members(
 
 for group in groups_resp:
     # Do something
+```
+
+### Manage Custom Groups
+
+Custom groups are tenant groups that are managed only through Descope. Unlike SSO groups, which come from an IdP (SCIM or SSO login), they are never changed by an IdP. A custom group has a name, a description, roles, optional FGA relations and members. Every member of a custom group has the group's roles in the group's tenant.
+
+The functions in [Query SSO Groups](#query-sso-groups) also return custom groups: their `source` is `custom`, their `ssoId` is empty, and they carry `description`, `roleNames` and `fgaRelations`.
+
+You can create, update, delete or import custom groups, and manage their members and roles:
+
+```Python
+from descope import FGAGroupMappingRelation
+
+# Create a custom group in a tenant. Only the tenant ID and the name are required.
+# The name must be unique among the tenant's custom groups.
+group_resp = descope_client.mgmt.group.create(
+    tenant_id="tenant-id",
+    name="Engineering",
+    description="All engineers",
+    role_names=["Editor"],  # Project level roles or roles of the same tenant
+    user_ids=["user-id-1", "user-id-2"],  # Every member must already be a member of the tenant
+    login_ids=["login-id-3"],
+    fga_relations=[
+        FGAGroupMappingRelation(resource="doc1", relation_definition="viewer", namespace="doc"),
+    ],
+)
+group = group_resp["group"]
+group_id = group["id"]
+
+# Update will override the name, description, roles and FGA relations as is. Use carefully.
+# Pass the current values to keep them. The members are not changed.
+group_resp = descope_client.mgmt.group.update(
+    tenant_id="tenant-id",
+    group_id=group_id,
+    name="R&D",
+    description="A revised description",
+    role_names=["Editor", "Viewer"],
+    fga_relations=group.get("fgaRelations"),  # The relations of a loaded group can be passed back as is
+)
+
+# Add members to a group by their user IDs and / or login IDs, up to 1,000 members per call.
+# Adding a user that is already a member is not an error.
+group_resp = descope_client.mgmt.group.add_members(
+    tenant_id="tenant-id",
+    group_id=group_id,
+    user_ids=["user-id-4"],
+    login_ids=["login-id-5"],
+)
+
+# Remove members from a group by their user IDs and / or login IDs.
+# Removing a user that is not a member is not an error.
+group_resp = descope_client.mgmt.group.remove_members(
+    tenant_id="tenant-id",
+    group_id=group_id,
+    user_ids=["user-id-1"],
+)
+
+# Add roles to a group. Adding a role the group already has is not an error.
+group_resp = descope_client.mgmt.group.add_roles(
+    tenant_id="tenant-id",
+    group_id=group_id,
+    role_names=["Auditor"],
+)
+
+# Remove roles from a group. Removing a role the group does not have is not an error.
+group_resp = descope_client.mgmt.group.remove_roles(
+    tenant_id="tenant-id",
+    group_id=group_id,
+    role_names=["Viewer"],
+)
+
+# Import a batch of up to 100 groups. A group whose name already exists among the tenant's custom groups
+# is updated additively (its roles and members are added, nothing is removed), otherwise it is created.
+# Running the same import again therefore does not create duplicates.
+import_resp = descope_client.mgmt.group.import_groups(
+    groups=[
+        {
+            "tenantId": "tenant-id",
+            "name": "Engineering",
+            "description": "All engineers",
+            "roleNames": ["Editor"],
+            "userIds": ["user-id-1"],
+            "loginIds": ["login-id-3"],
+        },
+        {"tenantId": "tenant-id", "name": "Sales"},
+    ]
+)
+
+# There is one result per group, in the same order. A group that failed does not fail the others.
+for result in import_resp["results"]:
+    if result.get("failure"):
+        # Handle the group that failed to import
+    else:
+        # result["groupId"] was created if result.get("created") is True, otherwise it was updated
+
+# Group deletion cannot be undone. Use carefully.
+# The members lose the roles they only had through the group.
+descope_client.mgmt.group.delete(tenant_id="tenant-id", group_id=group_id)
 ```
 
 ### Manage JWTs
