@@ -697,6 +697,22 @@ class TestDescopeClient:
             follow_redirects=False,
         )
 
+        with client.mock_post(resp) as mock_post:
+            await client.invoke(client.select_tenant("t1", VALID_REFRESH_TOKEN, sso_app_id="app1"))
+        assert_http_called(
+            mock_post,
+            client.mode,
+            f"{common.DEFAULT_BASE_URL}{EndpointsV1.select_tenant_path}",
+            headers={
+                **common.default_headers,
+                "Authorization": f"Bearer {PROJECT_ID}:{VALID_REFRESH_TOKEN}",
+                "x-descope-project-id": PROJECT_ID,
+            },
+            params=None,
+            json={"tenant": "t1", "ssoAppId": "app1"},
+            follow_redirects=False,
+        )
+
     async def test_auth_management_key_with_functions(self, client_factory):
         expected_url = f"{common.DEFAULT_BASE_URL}{EndpointsV1.sign_up_auth_otp_path}/email"
         expected_json = {

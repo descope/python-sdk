@@ -510,6 +510,20 @@ tenant_id_ = "t1"
 jwt_response = descope_client.select_tenant(tenant_id, refresh_token)
 ```
 
+When the project's `restoreLastTenant` setting is on and the selection names an application, the selected tenant is
+remembered for that application, and selected again at the user's next sign-in to it when no tenant is specified.
+To name the application, pass its ID:
+
+```python
+jwt_response = descope_client.select_tenant(tenant_id, refresh_token, sso_app_id="appId1")
+```
+
+To sign in to a specific application and get the tenant the user last selected in it, pass its ID as `sso_app_id` in `LoginOptions`:
+
+```python
+masked_email = descope_client.otp.sign_in(DeliveryMethod.EMAIL, login_id, LoginOptions(sso_app_id="appId1"))
+```
+
 ### Logging Out
 
 You can log out a user from an active session by providing their `refresh_token` for that session.
@@ -849,6 +863,19 @@ user = descope_client.mgmt.user.remove_sso_apps(
 	sso_app_ids=["appId1", "appId2"]
 )
 
+# Manage the tenant a user last selected in each application. When the project's
+# restoreLastTenant setting is on, that tenant is selected again at the user's next
+# sign-in to the application when no tenant is specified.
+last_tenants_resp = descope_client.mgmt.user.list_last_tenants("desmond@descope.com")
+for last_tenant in last_tenants_resp["lastTenants"]:
+    # Do something with last_tenant["appId"], last_tenant["tenantId"] and last_tenant["modifiedTime"]
+    pass
+# The user must be a member of the tenant
+descope_client.mgmt.user.set_last_tenant("desmond@descope.com", app_id="appId1", tenant_id="tenantId1")
+descope_client.mgmt.user.delete_last_tenant("desmond@descope.com", app_id="appId1")
+# Omit the application ID to delete the user's values for all applications
+descope_client.mgmt.user.delete_last_tenant("desmond@descope.com")
+
 # User deletion cannot be undone. Use carefully.
 descope_client.mgmt.user.delete("desmond@descope.com")
 
@@ -894,6 +921,14 @@ users_resp = descope_client.mgmt.user.search_all(tenant_ids=["my-tenant-id"])
 users = users_resp["users"]
     for user in users:
         # Do something
+
+# Search the users disabled in a tenant: status_tenant_id matches each user's status in that tenant
+# instead of the project status
+users_resp = descope_client.mgmt.user.search_all(
+    tenant_ids=["my-tenant-id"],
+    statuses=["disabled"],
+    status_tenant_id="my-tenant-id",
+)
 
 # Get users' authentication history
 users_history_resp = descope_client.mgmt.user.history(["user-id-1", "user-id-2"])

@@ -45,11 +45,14 @@ class TestCommon(common.DescopeTest):
             template_options={"key": "v"},
             template_id="tpl-1",
             locale="en",
+            sso_app_id="app1",
         )
         self.assertTrue(opts.revokeOtherSessions)
         self.assertEqual(opts.templateOptions, {"key": "v"})
         self.assertEqual(opts.templateId, "tpl-1")
         self.assertEqual(opts.locale, "en")
+        self.assertEqual(opts.ssoAppId, "app1")
+        self.assertNotIn("ssoAppId", LoginOptions().__dict__)
 
     def test_signup_options_to_dict_empty(self):
         # None and a fully-empty SignUpOptions both yield {}

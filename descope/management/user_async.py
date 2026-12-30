@@ -757,6 +757,7 @@ class UserAsync(UserBase, AsyncHTTPBase):
         lock_reasons: Optional[List[str]] = None,
         temp_lock_reasons: Optional[List[str]] = None,
         scim_only: bool = False,
+        status_tenant_id: Optional[str] = None,
     ) -> dict:
         """
         Search all users.
@@ -793,6 +794,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             reasons are returned. Allowed values: "password", "recovery_codes", "security_questions" (TOTP has no temporary lock).
             A user is temporarily locked while its tempLockExpiration (unix seconds, 0 when none) is greater than now.
         scim_only (bool): Optional, return only users that were provisioned or updated by SCIM.
+        status_tenant_id (str): Optional, match statuses, and sorting by status, by each user's status in this tenant instead of
+            the project status. Does not filter by tenant: also set tenant_ids to return only the tenant's users.
 
         Return value (dict):
         Return dict in the format
@@ -864,6 +867,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             body["tempLockReasons"] = temp_lock_reasons
         if scim_only:
             body["scimOnly"] = scim_only
+        if status_tenant_id is not None:
+            body["statusTenantId"] = status_tenant_id
 
         response = await self._http.post(
             MgmtV1.users_search_path,
@@ -895,6 +900,7 @@ class UserAsync(UserBase, AsyncHTTPBase):
         dependent: Optional[bool] = None,
         lock_reasons: Optional[List[str]] = None,
         temp_lock_reasons: Optional[List[str]] = None,
+        status_tenant_id: Optional[str] = None,
     ) -> dict:
         """
         Search all test users.
@@ -927,6 +933,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
         temp_lock_reasons (List[str]): Optional list of lock reasons. Only users currently temporarily locked with one of these
             reasons are returned. Allowed values: "password", "recovery_codes", "security_questions" (TOTP has no temporary lock).
             A user is temporarily locked while its tempLockExpiration (unix seconds, 0 when none) is greater than now.
+        status_tenant_id (str): Optional, match statuses, and sorting by status, by each user's status in this tenant instead of
+            the project status. Does not filter by tenant: also set tenant_ids to return only the tenant's users.
 
         Return value (dict):
         Return dict in the format
@@ -993,6 +1001,8 @@ class UserAsync(UserBase, AsyncHTTPBase):
             body["lockReasons"] = lock_reasons
         if temp_lock_reasons is not None:
             body["tempLockReasons"] = temp_lock_reasons
+        if status_tenant_id is not None:
+            body["statusTenantId"] = status_tenant_id
 
         response = await self._http.post(
             MgmtV1.test_users_search_path,
@@ -2226,6 +2236,75 @@ class UserAsync(UserBase, AsyncHTTPBase):
             body={"loginId": login_id},
         )
         return response.json()
+
+    async def list_last_tenants(
+        self,
+        login_id: str,
+    ) -> dict:
+        """
+        List the tenant the user last selected in each application. When the project's
+        restoreLastTenant setting is on, that tenant is selected again at the user's next
+        sign-in to the application when no tenant is specified.
+
+        Args:
+        login_id (str): The login ID or user ID of the user.
+
+        Return value (dict):
+        Return dict in the format
+            {"lastTenants": [{"appId": "...", "tenantId": "...", "modifiedTime": <epoch seconds>}]}
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        response = await self._http.post(
+            MgmtV1.user_list_last_tenants_path,
+            body={"loginId": login_id},
+        )
+        return response.json()
+
+    async def set_last_tenant(
+        self,
+        login_id: str,
+        app_id: str,
+        tenant_id: str,
+    ):
+        """
+        Set the tenant the user last selected in the given application. The user must be a
+        member of the tenant. The value is stored even when the project's restoreLastTenant
+        setting is off.
+
+        Args:
+        login_id (str): The login ID or user ID of the user.
+        app_id (str): The application ID.
+        tenant_id (str): The tenant ID.
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        await self._http.post(
+            MgmtV1.user_set_last_tenant_path,
+            body={"loginId": login_id, "appId": app_id, "tenantId": tenant_id},
+        )
+
+    async def delete_last_tenant(
+        self,
+        login_id: str,
+        app_id: str = "",
+    ):
+        """
+        Delete the tenant the user last selected in the given application.
+
+        Args:
+        login_id (str): The login ID or user ID of the user.
+        app_id (str): Optional, the application ID. Leave empty to delete the user's values for all applications.
+
+        Raise:
+        AuthException: raised if the operation fails
+        """
+        await self._http.post(
+            MgmtV1.user_delete_last_tenant_path,
+            body={"loginId": login_id, "appId": app_id},
+        )
 
     async def list_trusted_devices(
         self,
