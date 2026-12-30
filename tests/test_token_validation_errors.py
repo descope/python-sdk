@@ -1,5 +1,7 @@
 """Every invalid token is reported as an AuthException, by both the sync and async clients."""
 
+import time
+
 import jwt
 import pytest
 
@@ -44,6 +46,18 @@ class TestTokenValidationErrors:
         with pytest.raises(AuthException) as exc_info:
             await client.invoke(client.validate_session(rsa_token(session_claims(PROJECT_ID)), audience="mine"))
         _assert_invalid_token(exc_info.value, jwt.MissingRequiredClaimError)
+
+    @pytest.mark.parametrize(
+        "claim, offset, status, cause",
+        [("exp", -60, 401, jwt.ExpiredSignatureError), ("nbf", 60, 400, jwt.ImmatureSignatureError)],
+    )
+    async def test_time_errors_chain_the_original_error(self, client_factory, claim, offset, status, cause):
+        client = client_factory.make(PROJECT_ID, RSA_PUBLIC_JWK)
+        token = rsa_token(session_claims(PROJECT_ID, **{claim: int(time.time()) + offset}))
+        with pytest.raises(AuthException) as exc_info:
+            await client.invoke(client.validate_session(token))
+        assert exc_info.value.status_code == status
+        assert type(exc_info.value.__cause__) is cause
 
     async def test_forged_signature(self, client_factory):
         client = client_factory.make(PROJECT_ID, RSA_PUBLIC_JWK)

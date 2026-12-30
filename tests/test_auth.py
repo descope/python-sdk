@@ -1742,17 +1742,20 @@ class TestAuthMLDSA(common.DescopeTest):
         forged = unsigned_token(
             {"alg": "ML-DSA-44", "kid": "mldsa-kid", "typ": "JWT"}, session_claims(self.dummy_project_id, sub="other")
         )
-        with self.assertRaises(AuthException):
+        with self.assertRaises(AuthException) as cm:
             auth.validate_session(f"{forged}.{signature}")
-        with self.assertRaises(AuthException):
+        self.assertIsInstance(cm.exception.__cause__, jwt.InvalidSignatureError)
+        with self.assertRaises(AuthException) as cm:
             auth.validate_session(f"{signing_input}.{b64url(bytes(2420))}")
+        self.assertIsInstance(cm.exception.__cause__, jwt.InvalidSignatureError)
 
         expired = mldsa_token(session_claims(self.dummy_project_id, exp=int(time.time()) - 60))
         with self.assertRaises(AuthException) as cm:
             auth.validate_session(expired)
         self.assertEqual(cm.exception.status_code, 401)
-        with self.assertRaises(AuthException):
+        with self.assertRaises(AuthException) as cm:
             auth.validate_session(mldsa_token(session_claims(self.dummy_project_id, aud="other")))
+        self.assertIsInstance(cm.exception.__cause__, jwt.InvalidAudienceError)
         project_aud = mldsa_token(session_claims(self.dummy_project_id, aud=[self.dummy_project_id, "other"]))
         self.assertEqual(auth.validate_session(project_aud)["userId"], "user-id")
 

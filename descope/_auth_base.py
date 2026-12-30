@@ -561,18 +561,18 @@ class AuthBase:
                 audience=validation_audience,
                 leeway=self.jwt_validation_leeway,
             )
-        except ImmatureSignatureError:
+        except ImmatureSignatureError as e:
             raise AuthException(
                 400,
                 ERROR_TYPE_INVALID_TOKEN,
                 "Received Invalid token (nbf in future) during jwt validation. Error can be due to time glitch (between machines), try to set the jwt_validation_leeway parameter (in DescopeClient) to higher value than 5sec which is the default",
-            )
-        except ExpiredSignatureError:
+            ) from e
+        except ExpiredSignatureError as e:
             raise AuthException(
                 401,
                 ERROR_TYPE_INVALID_TOKEN,
                 "Received expired token (exp in past) during jwt validation. (sometimes can be due to time glitch (between machines), try to set the jwt_validation_leeway parameter (in DescopeClient) to higher value than 5sec which is the default)",
-            )
+            ) from e
         except jwt.InvalidTokenError as e:
             raise self._invalid_token_error(e) from e
 
