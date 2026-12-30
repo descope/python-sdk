@@ -18,7 +18,6 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
-import jwt
 import pytest
 
 from descope.auth_async import AuthAsync
@@ -480,7 +479,7 @@ class TestAuthAsyncAccessKeyResource:
                 res = await auth.exchange_access_key("dummy access key", audience="https://api.example.com")
                 assert res["keyId"] == "key-id"
 
-                with pytest.raises(jwt.InvalidAudienceError) as exc_info:
+                with pytest.raises(AuthException) as exc_info:
                     await auth.exchange_access_key("dummy access key")
                 assert "AccessKeyLoginOptions.resource" in str(exc_info.value)
         finally:
@@ -502,7 +501,7 @@ class TestAuthAsyncAccessKeyResource:
                 resp = MagicMock()
                 resp.json.return_value = {"sessionJwt": rsa_token(claims)}
                 with patch.object(http, "post", AsyncMock(return_value=resp)):
-                    with pytest.raises(jwt.InvalidAudienceError) as exc_info:
+                    with pytest.raises(AuthException) as exc_info:
                         await auth.exchange_access_key("dummy access key", login_options=loc)
                     assert "not bound to a resource" in str(exc_info.value)
 

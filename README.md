@@ -411,17 +411,17 @@ Every secure request performed between your client and server needs to be valida
 the session and refresh tokens with every request, and they are validated using one of the following:
 
 ```python
-# Validate the session. Will raise if expired
+# Validate the session. Will raise if expired or invalid
 try:
     jwt_response = descope_client.validate_session(session_token)
 except AuthException:
-    # Session expired
+    # Session expired or invalid
 
 # If validate_session raises an exception, you will need to refresh the session using
 jwt_response = descope_client.refresh_session(refresh_token)
 
 # Alternatively, you could combine the two and
-# have the session validated and automatically refreshed when expired
+# have the session validated and automatically refreshed when expired or invalid
 jwt_response = descope_client.validate_and_refresh_session(session_token, refresh_token)
 ```
 
