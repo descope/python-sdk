@@ -281,7 +281,8 @@ class TestGroup:
 
         # Test success flow
         with client.mock_mgmt_post(make_response()) as mock_post:
-            assert await client.invoke(client.mgmt.group.delete("someTenantId", "G1")) is None
+            resp = await client.invoke(client.mgmt.group.delete("someTenantId", "G1"))
+            assert resp is None
             assert_group_post(
                 mock_post,
                 client,
