@@ -317,6 +317,14 @@ class MgmtV1:
     group_load_all_path = "/v1/mgmt/group/all"
     group_load_all_for_member_path = "/v1/mgmt/group/member/all"
     group_load_all_group_members_path = "/v1/mgmt/group/members"
+    group_create_path = "/v1/mgmt/group/create"
+    group_update_path = "/v1/mgmt/group/update"
+    group_delete_path = "/v1/mgmt/group/delete"
+    group_add_members_path = "/v1/mgmt/group/update/member/add"
+    group_remove_members_path = "/v1/mgmt/group/update/member/remove"
+    group_add_roles_path = "/v1/mgmt/group/update/role/add"
+    group_remove_roles_path = "/v1/mgmt/group/update/role/remove"
+    group_import_path = "/v1/mgmt/group/import"
 
     # Audit
     audit_search = "/v1/mgmt/audit/search"
