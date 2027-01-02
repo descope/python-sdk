@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/descope/python-sdk/compare/descope-2.21.0...descope-3.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** token validation raises AuthException instead of PyJWT errors such as jwt.InvalidAudienceError and jwt.InvalidSignatureError. Catch AuthException and check its __cause__ for the original error. validate_and_refresh_session now attempts a refresh when the session token has a wrong audience or signature.
+
+### Bug Fixes
+
+* **auth:** raise AuthException for every invalid token ([#1820](https://github.com/descope/python-sdk/issues/1820)) ([06ae76e](https://github.com/descope/python-sdk/commit/06ae76e2f6a989d784b7eb6cebb328aaab5347d1))
+
 ## [2.21.0](https://github.com/descope/python-sdk/compare/descope-2.20.0...descope-2.21.0) (2026-12-27)
 
 
